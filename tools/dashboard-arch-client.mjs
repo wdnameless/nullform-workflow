@@ -205,8 +205,8 @@ export const SKETCH_I18N_EN = String.raw`
 `;
 
 export const ARCH_CLIENT_JS = String.raw`  /* ===================== architecture: 4 modes ===================== */
-  var ARCH_MODE = localStorage.getItem("nf-arch-mode") || "tree";
-  var archTouched = !!localStorage.getItem("nf-arch-mode");
+  var ARCH_MODE = localStorage.getItem("nf-arch-mode-v2") || "tree";
+  var archTouched = !!localStorage.getItem("nf-arch-mode-v2");
   var archFilter = "";
   var selectedNode = null;
   var zoom = 1;
@@ -255,7 +255,7 @@ export const ARCH_CLIENT_JS = String.raw`  /* ===================== architecture
     else drawTable();
     renderPanel();
   }
-  function setArchMode(m) { ARCH_MODE = m; archTouched = true; localStorage.setItem("nf-arch-mode", m); renderArch(); }
+  function setArchMode(m) { ARCH_MODE = m; archTouched = true; localStorage.setItem("nf-arch-mode-v2", m); renderArch(); }
   function setZoom(z) { zoom = Math.max(0.4, Math.min(2.5, z)); var el = document.getElementById("zoom-val"); if (el) el.textContent = Math.round(zoom * 100) + "%"; drawGraph(); }
   function drawArch() { if (TAB === "arch") renderArch(); }
   /* --- UA-слой: легенда слоёв Understand-Anything, если граф найден --- */

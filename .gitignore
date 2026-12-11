@@ -37,3 +37,5 @@ jev-events.jsonl
 .venv/
 # Generated architecture map state (can be hundreds of MB)
 .archmap/
+
+.ua/
