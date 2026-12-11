@@ -1003,7 +1003,7 @@ export function runWorkflowCli(argv = [], options = {}) {
   let code;
   switch (cmd) {
     case "workspace": case "integrate": code = runWorkspaceCommand(cmd, root, args.flags, args._.length); break;
-    case "claim": case "release": case "context": code = runClaimCommand(cmd, root, args.flags, args._.length); break;
+    case "claim": case "release": case "context": case "complete": code = runClaimCommand(cmd, root, args.flags, args._.length); break;
     case "start":
       try {
         code = cmdStart(root, args.flags);
