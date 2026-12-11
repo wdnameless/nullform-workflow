@@ -684,7 +684,8 @@ async function adoptOrphanDashboard(absRoot, key, chosenPort, openSystem) {
 }
 
 async function waitForDashboardReady(absRoot, key, existing, openSystem) {
-  for (let i = 0; i < 25; i++) {
+  // 15 с: холодный старт (импорт графа + первый collect) под нагрузкой не влезает в 5 с.
+  for (let i = 0; i < 75; i++) {
     await new Promise((r) => setTimeout(r, 200));
     const info = readRuntime(absRoot, key);
     if (info && (!existing || info.pid !== existing.pid || info.port !== existing.port)) {
@@ -696,7 +697,7 @@ async function waitForDashboardReady(absRoot, key, existing, openSystem) {
       }
     }
   }
-  return { url: null, port: null, started: false, error: "сервер не поднялся за 5 с" };
+  return { url: null, port: null, started: false, error: "сервер не поднялся за 15 с" };
 }
 
 
