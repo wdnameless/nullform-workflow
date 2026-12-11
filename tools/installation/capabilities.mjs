@@ -210,6 +210,7 @@ export function printWorkflowHelp() {
   console.log("  nullform workflow integrate --feature SLUG [--root PROJECT]  # serialized native merge");
   console.log("  nullform workflow claim --task <id> --owner <who> --contract <file>   # acquire an isolated writer lease");
   console.log("  nullform workflow release --task <id> --token <token>                # end the lease and record history");
+  console.log("  nullform workflow complete --task <id> --token <token>               # execute checks and record terminal completion");
   console.log("  nullform workflow context [--task <id>] [--change <name>]            # what this writer is allowed to see");
   console.log("  nullform workflow ask --kind <briefing|spec|plan|design|action|stop> --text \"...\"  # open a user wait");
   console.log("  nullform workflow answered [--text \"...\"]                            # close the wait");

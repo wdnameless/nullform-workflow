@@ -8,23 +8,30 @@ An operator can mark a claimed task completed only after its fixed checks actual
 
 ## Progress
 
-- [x] Initial inspection, user-approved scope and isolated feature branch established.
-- [x] Requirements and disjoint implementation contracts recorded.
-- [ ] Parallel implementation delivered.
-- [ ] Focused runtime verification, independent implementation review and blind acceptance completed.
-- [ ] Documentation and final delivery updated.
+- [x] (2026-11-28 23:17 +08:00 checkpoint) Initial inspection, approved scope, isolated feature branch and implementation contracts established.
+- [x] (2026-11-28 23:17 +08:00 checkpoint) Parallel implementation and corrective integration completed; no new dependencies or host-wide configuration.
+- [x] (2026-11-28 23:17 +08:00) Fifty focused cases passed across the commands recorded in verification.md; CLI smoke, changed-file lint and OpenSpec validation passed.
+- [x] (2026-11-28 23:17 +08:00) Independent implementation review and two native blind oracle re-acceptances completed; all R01–R06 accepted.
+- [x] (2026-11-28 23:17 +08:00) Usage, bounds, migration and authority limits documented.
+- [ ] Release admission remains blocked pending operator financial policy and genuine controlled execution receipts; not a completed publication or live installation.
 
 ## Surprises & Discoveries
 
-The current evidence validator accepts any legacy-marker explanation of at least five words; CI additionally skips oracle-artifact validation merely when that marker exists. Claims already use a locked atomic filesystem transition, so a new database is unnecessary. LSP reports no configured server. OPENAI_API_KEY and NULLFORM_GATEWAY_API_KEY are absent; never generate fixture receipts to hide this release prerequisite. Five existing CODEMAP edits belong outside this work.
+Before this change, the evidence validator accepted any legacy-marker explanation of at least five words, and CI skipped oracle-artifact validation when that marker existed. Both exemptions are removed. Claims already had a locked atomic filesystem transition, so a new database was unnecessary. LSP reports no configured server. Standard provider credential env vars were absent. Five pre-existing CODEMAP changes remain outside this integration.
+
+Reconciliation found missing function closers, invalid CLI fixtures, platform-specific wording assertions, synthetic-envelope assumptions and missing session fields at the actual HTTP child capture. These were corrected without weakening production validators. The real sender regression now covers capture, re-projection and outer-field stripping. Oracle identified the POSIX SIGTERM trap; completion now sends SIGKILL and has a bounded regression. Initial failures and broader cohort timeouts are recorded in verification.md rather than hidden as green checks.
 
 ## Decision Log
 
 Decision: reuse current claims/review modules, no Verity install, SQLite migration, second scheduler, new provider call or prompt-file modification. Rationale: the behavior belongs at existing coordination and admission boundaries. Decision: completion is workspace-scoped coordination, not exactly-once external deployment; irreversible APIs still need their own idempotency keys and authorization. Decision: session warnings aid the existing independent reviewer, never automatically condemn a legitimate test-contract change. Decision: historical legacy files remain historical but grant no current admission.
 
+Integration decision: the parent applied bounded fixture corrections and the one-option deadline guard identified by oracle; no module redesign or prompt-file edit was performed. This deviated from strict T2 writer-only implementation ownership to honor the no-delegation-of-mechanical-fixes rule. The final source was rechecked and independently accepted twice.
+
+Throughput tradeoff: reuse the existing workspace-wide claim-transition lock, held during bounded verification; unrelated transitions can return ECLAIMBUSY during that interval. A future per-task-lock redesign requires measured contention, not a speculative queue/database migration.
+
 ## Outcomes & Retrospective
 
-Implementation and verification pending. Do not describe code as installed into the live harness, released or merged before those actions have actually happened. Deterministic proof and native independent assessments are distinct from controlled release receipts.
+Source integration is implemented and independently accepted. Fifty focused test cases passed; public CLI behavior, runtime import closure, lint and specification validation passed. Larger existing cohorts exceeded the selected deadlines and are not reported as successful full CI. Native reviews returned ACCEPT only after genuine failures were fixed. No review-evidence.json or legacy exemption was fabricated. Release admission, merge, push, npm publication and live-tree installation remain explicitly unperformed pending authorized release execution.
 
 ## Context and Orientation
 
@@ -55,3 +62,5 @@ Sources: .tmp/recon-two-videos.md and the two local timestamped transcripts. The
 Add completeTask(root, task, token) in the claims domain and optional sessionLog to runReviewRecord. Expose workflow complete --task SLUG --token TOKEN and review-run --session-log PROJECT_RELATIVE_JSONL. No new dependencies or paid side calls. Existing system/role prompt files and the live tree at D:/ohmypi remain untouched.
 
 Revision: initial executable plan after explicit user approval to plan and integrate selected recommendations.
+
+Revision: final implementation, observed verification, native double acceptance and unresolved release authority recorded; preserves failed attempts and avoids claiming a green full CI.

@@ -338,6 +338,9 @@
     "rel": "tools/review/redact.mjs"
   },
   {
+    "rel": "tools/review/session-intent.mjs"
+  },
+  {
     "rel": "tools/run-skill-benefit-eval.mjs"
   },
   {

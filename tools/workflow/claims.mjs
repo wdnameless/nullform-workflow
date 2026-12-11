@@ -20,11 +20,47 @@ const CONTROL = /[\x00-\x1f\x7f]/;
 const CONTRACT_LIMIT = 16 * 1024;
 const MANIFEST_LIMIT = 64 * 1024;
 const CLAIM_LIMIT = 128 * 1024;
+const MAX_TOTAL_TIMEOUT_MS = 60_000;
+const MAX_OUTPUT_BYTES = 64 * 1024;
 const STATE = ".workflow/claims";
 const LOCK = ".workflow/claims.lock";
 const CONTRACT_KEYS = ["schemaVersion", "change", "requirements", "files", "checks"];
-const RECORD_KEYS = ["version", "task", "owner", "token", "generation", "startedAt", "endsAt", "workspaceRoot", "baseCommit", "contractPath", "contractIdentity", "contractDigest", "manifestPath", "manifestIdentity", "manifestDigest", "contract", "fileIdentities", "history"];
+const RECORD_KEYS_V2 = ["version", "task", "owner", "token", "generation", "startedAt", "endsAt", "workspaceRoot", "baseCommit", "contractPath", "contractIdentity", "contractDigest", "manifestPath", "manifestIdentity", "manifestDigest", "contract", "fileIdentities", "history"];
+const RECORD_KEYS = [...RECORD_KEYS_V2, "completion"];
 const HISTORY_KEYS = ["owner", "generation", "contractDigest", "startedAt", "endsAt", "disposition"];
+const COMPLETION_KEYS = ["disposition", "completedAt", "contractDigest", "manifestDigest", "fileIdentities", "fileDigests", "checks", "totalDurationMs"];
+const CHECK_RESULT_KEYS = ["argv", "exitCode", "durationMs"];
+const FILE_DIGEST_KEYS = ["path", "identity", "digest"];
+
+function validateCompletion(record, files, invalid) {
+  const c = record.completion;
+  if (!exactObject(c, COMPLETION_KEYS)) invalid();
+  if (c.disposition !== "completed") invalid();
+  if (!timestamp(c.completedAt) || c.completedAt !== record.endsAt) invalid();
+  if (typeof c.contractDigest !== "string" || !HASH.test(c.contractDigest) || c.contractDigest !== record.contractDigest) invalid();
+  if (typeof c.manifestDigest !== "string" || !HASH.test(c.manifestDigest) || c.manifestDigest !== record.manifestDigest) invalid();
+  if (!Number.isSafeInteger(c.totalDurationMs) || c.totalDurationMs < 0) invalid();
+  if (!Array.isArray(c.fileIdentities) || c.fileIdentities.length !== files.length) invalid();
+  for (let i = 0; i < c.fileIdentities.length; i++) {
+    const id = c.fileIdentities[i];
+    if (typeof id !== "string" || !id || !samePath(id, files[i])) invalid();
+  }
+  if (!Array.isArray(c.fileDigests) || c.fileDigests.length !== files.length) invalid();
+  for (let i = 0; i < c.fileDigests.length; i++) {
+    const fd = c.fileDigests[i];
+    if (!exactObject(fd, FILE_DIGEST_KEYS)) invalid();
+    if (typeof fd.path !== "string" || !fd.path || (fd.path !== record.contract.files[i] && fd.path !== literalPath(record.contract.files[i]))) invalid();
+    if (typeof fd.identity !== "string" || !fd.identity || !samePath(fd.identity, files[i])) invalid();
+    if (fd.digest !== null && (typeof fd.digest !== "string" || !HASH.test(fd.digest))) invalid();
+  }
+  if (!Array.isArray(c.checks) || c.checks.length !== record.contract.checks.length) invalid();
+  for (let i = 0; i < c.checks.length; i++) {
+    const ch = c.checks[i];
+    if (!exactObject(ch, CHECK_RESULT_KEYS) || !Array.isArray(ch.argv)) invalid();
+    if (!Number.isSafeInteger(ch.exitCode) || ch.exitCode !== 0 || !Number.isSafeInteger(ch.durationMs) || ch.durationMs < 0) invalid();
+    if (ch.argv.length !== record.contract.checks[i].length || ch.argv.some((arg, j) => typeof arg !== "string" || arg !== record.contract.checks[i][j])) invalid();
+  }
+}
 
 function fail(message, code = "ECLAIMSTATE") {
   const error = new Error(message);
@@ -173,13 +209,20 @@ function readRecord(root, task) {
   if (!entry(checkedPath(root, rel, true))) return null;
   const record = json(readBounded(root, rel, CLAIM_LIMIT, true).body, "task claim");
   const invalid = () => fail("Legacy or malformed task claim; explicit operator reconciliation required");
-  if (!exactObject(record, RECORD_KEYS) || record.version !== 2 || record.task !== task || !ownerValid(record.owner) || typeof record.token !== "string" || !TOKEN.test(record.token) || !Number.isSafeInteger(record.generation) || record.generation < 1 || !timestamp(record.startedAt) || (record.endsAt !== null && !timestamp(record.endsAt)) || typeof record.workspaceRoot !== "string" || !samePath(root, record.workspaceRoot) || (record.baseCommit !== null && (typeof record.baseCommit !== "string" || !/^[a-f0-9]{40,64}$/.test(record.baseCommit))) || !HASH.test(record.contractDigest) || !HASH.test(record.manifestDigest) || !Array.isArray(record.history) || record.history.length > 64 || record.history.length !== record.generation - 1) invalid();
+  const isV2WithCompletion = exactObject(record, RECORD_KEYS);
+  const isV2Legacy = exactObject(record, RECORD_KEYS_V2);
+  if (!isV2WithCompletion && !isV2Legacy) invalid();
+  if (isV2Legacy) record.completion = null;
+  if (record.version !== 2 || record.task !== task || !ownerValid(record.owner) || typeof record.token !== "string" || !TOKEN.test(record.token) || !Number.isSafeInteger(record.generation) || record.generation < 1 || !timestamp(record.startedAt) || (record.endsAt !== null && !timestamp(record.endsAt)) || typeof record.workspaceRoot !== "string" || !samePath(root, record.workspaceRoot) || (record.baseCommit !== null && (typeof record.baseCommit !== "string" || !/^[a-f0-9]{40,64}$/.test(record.baseCommit))) || !HASH.test(record.contractDigest) || !HASH.test(record.manifestDigest) || !Array.isArray(record.history) || record.history.length > 64 || record.history.length !== record.generation - 1) invalid();
   const files = validateContract(root, record.contract);
   if (typeof record.contractPath !== "string" || typeof record.contractIdentity !== "string" || typeof record.manifestIdentity !== "string" || record.manifestPath !== `openspec/changes/${record.contract.change}/manifest.md` || !isInsideOrEqual(root, record.contractIdentity) || samePath(root, record.contractIdentity) || !isInsideOrEqual(root, record.manifestIdentity) || samePath(root, record.manifestIdentity) || !Array.isArray(record.fileIdentities) || record.fileIdentities.length !== files.length || record.fileIdentities.some((file, i) => typeof file !== "string" || !samePath(file, files[i]))) invalid();
   literalPath(record.contractPath);
   for (let i = 0; i < record.history.length; i++) {
     const previous = record.history[i];
     if (!exactObject(previous, HISTORY_KEYS) || !ownerValid(previous.owner) || previous.generation !== i + 1 || !HASH.test(previous.contractDigest) || !timestamp(previous.startedAt) || !timestamp(previous.endsAt) || previous.disposition !== "released") invalid();
+  }
+  if (record.completion !== null) {
+    validateCompletion(record, files, invalid);
   }
   return record;
 }
@@ -242,6 +285,7 @@ export function claimTask(root, task, owner, contractPath) {
   return transition(canonical, (publish) => {
     const all = records(canonical);
     const previous = all.get(task);
+    if (previous?.completion) fail(`Task "${task}" is permanently completed and cannot be reacquired`, "ECLAIMED");
     if (previous && previous.endsAt === null) fail("already-claimed", 409);
     if (previous?.history.length >= 64) fail("Claim history is full; explicit operator archival required", "EBOUNDS");
     const loaded = loadContract(canonical, contractPath);
@@ -256,7 +300,7 @@ export function claimTask(root, task, owner, contractPath) {
     const record = {
       version: 2, task, owner: owner.trim(), token: randomUUID(), generation: (previous?.generation ?? 0) + 1,
       startedAt: new Date().toISOString(), endsAt: null, workspaceRoot: canonical, baseCommit: gitBase(canonical),
-      ...pinned, history,
+      ...pinned, history, completion: null,
     };
     publish(record);
     return record;
@@ -270,6 +314,7 @@ export function releaseTask(root, task, token) {
   return transition(canonical, (publish) => {
     const record = readRecord(canonical, task);
     if (!record) fail(`No active claim for task "${task}"`, "ENOCLAIM");
+    if (record.completion) fail(`Task "${task}" is already completed; completed tasks cannot be released`, "EENDED");
     if (record.endsAt !== null) fail(`Claim for task "${task}" already ended`, "EENDED");
     if (typeof token !== "string" || record.token !== token) fail("Claim token mismatch; refusing release without holder proof", "ETOKEN");
     record.endsAt = new Date().toISOString();
@@ -289,6 +334,192 @@ export function readClaim(root, task) {
 export function isClaimed(root, task) {
   const record = readClaim(root, task);
   return Boolean(record && record.endsAt === null);
+}
+
+/**
+ * A token-owning agent can complete a task only after executing all pinned checks
+ * successfully on unchanged scoped files and pinned contract/manifest.
+ */
+function snapshotScopedFiles(canonical, contractFiles, fileIdentities) {
+  const files = [];
+  for (let i = 0; i < contractFiles.length; i++) {
+    const rel = literalPath(contractFiles[i]);
+    const ident = identity(canonical, rel);
+    if (!samePath(ident, fileIdentities[i])) {
+      fail("Task file identity changed; reconcile explicitly", "ECONTRACT");
+    }
+    const p = checkedPath(canonical, rel);
+    const e = entry(p);
+    let digest = null;
+    if (e) {
+      if (!e.isFile()) fail("Scoped task product must be a regular file", "ECONTRACT");
+      digest = readBounded(canonical, rel, CLAIM_LIMIT).digest;
+    }
+    files.push({ path: rel, identity: fileIdentities[i], exists: Boolean(e), digest });
+  }
+  return files;
+}
+
+export function completeTask(root, task, token, options = {}) {
+  taskId(task);
+  if (typeof token !== "string" || !TOKEN.test(token)) fail("Claim token mismatch; refusing completion without holder proof", "ETOKEN");
+  if (options !== undefined) {
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      fail("Completion options must be an object", "EARGS");
+    }
+    for (const key of Object.keys(options)) {
+      if (key !== "totalTimeoutMs" && key !== "maxOutputBytes") {
+        fail(`Unknown completion option: ${key}`, "EARGS");
+      }
+    }
+  }
+  let totalTimeoutMs = MAX_TOTAL_TIMEOUT_MS;
+  if (options?.totalTimeoutMs !== undefined) {
+    if (!Number.isSafeInteger(options.totalTimeoutMs) || options.totalTimeoutMs <= 0 || options.totalTimeoutMs > MAX_TOTAL_TIMEOUT_MS) {
+      fail(`totalTimeoutMs must be a positive integer <= ${MAX_TOTAL_TIMEOUT_MS}`, "EARGS");
+    }
+    totalTimeoutMs = options.totalTimeoutMs;
+  }
+  let maxOutputBytes = MAX_OUTPUT_BYTES;
+  if (options?.maxOutputBytes !== undefined) {
+    if (!Number.isSafeInteger(options.maxOutputBytes) || options.maxOutputBytes <= 0 || options.maxOutputBytes > MAX_OUTPUT_BYTES) {
+      fail(`maxOutputBytes must be a positive integer <= ${MAX_OUTPUT_BYTES}`, "EARGS");
+    }
+    maxOutputBytes = options.maxOutputBytes;
+  }
+  const canonical = workspace(root);
+  return transition(canonical, (publish) => {
+    const record = readRecord(canonical, task);
+    if (!record) fail(`No active claim for task "${task}"`, "ENOCLAIM");
+    if (record.completion) {
+      if (record.token !== token) fail("Claim token mismatch; refusing completion without holder proof", "ETOKEN");
+      if (!samePath(record.workspaceRoot, canonical)) fail("Workspace root mismatch for completed task", "ECONTRACT");
+      const currentContract = readBounded(canonical, record.contractPath, CONTRACT_LIMIT);
+      if (currentContract.identity !== record.contractIdentity || currentContract.digest !== record.contractDigest) {
+        fail("Pinned contract identity or digest changed; reconcile explicitly", "ECONTRACT");
+      }
+      const currentManifest = readBounded(canonical, record.manifestPath, MANIFEST_LIMIT);
+      if (currentManifest.identity !== record.manifestIdentity || currentManifest.digest !== record.manifestDigest) {
+        fail("Pinned manifest identity or digest changed; reconcile explicitly", "ECONTRACT");
+      }
+      const currentFiles = snapshotScopedFiles(canonical, record.contract.files, record.fileIdentities);
+      for (let i = 0; i < currentFiles.length; i++) {
+        const curr = currentFiles[i];
+        const fd = record.completion.fileDigests[i];
+        if (curr.exists !== (fd.digest !== null)) {
+          fail("Scoped product file existence changed since completion", "ECLAIMSTATE");
+        }
+        if (curr.digest !== fd.digest) {
+          fail("Scoped product file bytes changed since completion", "ECLAIMSTATE");
+        }
+      }
+      return publicClaim(record);
+    }
+    if (record.endsAt !== null) fail(`Claim for task "${task}" already ended`, "EENDED");
+    if (record.token !== token) fail("Claim token mismatch; refusing completion without holder proof", "ETOKEN");
+
+    const beforeContract = readBounded(canonical, record.contractPath, CONTRACT_LIMIT);
+    if (beforeContract.identity !== record.contractIdentity || beforeContract.digest !== record.contractDigest) {
+      fail("Pinned contract identity or digest changed; reconcile explicitly", "ECONTRACT");
+    }
+    const parsedContract = json(beforeContract.body, "task contract");
+    if (JSON.stringify(parsedContract) !== JSON.stringify(record.contract)) {
+      fail("Pinned contract content changed", "ECONTRACT");
+    }
+
+    const beforeManifest = readBounded(canonical, record.manifestPath, MANIFEST_LIMIT);
+    if (beforeManifest.identity !== record.manifestIdentity || beforeManifest.digest !== record.manifestDigest) {
+      fail("Pinned manifest identity or digest changed; reconcile explicitly", "ECONTRACT");
+    }
+
+    const beforeFiles = snapshotScopedFiles(canonical, record.contract.files, record.fileIdentities);
+
+    const startTime = Date.now();
+    const deadline = startTime + totalTimeoutMs;
+    const checkResults = [];
+
+    for (const argv of record.contract.checks) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) fail("Task checks exceeded total wall-clock timeout", "ETIMEOUT");
+      const checkStart = Date.now();
+      try {
+        execFileSync(argv[0], argv.slice(1), {
+          cwd: canonical,
+          env: process.env,
+          windowsHide: true,
+          timeout: remaining,
+          killSignal: "SIGKILL",
+          maxBuffer: maxOutputBytes,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+      } catch (error) {
+        if (error?.code === "ENOBUFS" || error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+          fail("Task check output exceeded maximum buffer bound", "EBOUNDS");
+        }
+        if (error?.code === "ETIMEDOUT" || error?.killed) {
+          fail("Task check timed out", "ETIMEOUT");
+        }
+        if (error?.code === "ENOENT") {
+          fail("Task check command not found", "ENOENT");
+        }
+        if (typeof error?.status === "number" && error.status !== 0) {
+          fail(`Task check failed with exit code ${error.status}`, "ECHECKFAILED");
+        }
+        if (error?.signal) {
+          fail(`Task check terminated by signal ${error.signal}`, "ECHECKFAILED");
+        }
+        fail("Task check execution failed", "ECHECKFAILED");
+      }
+      checkResults.push({
+        argv,
+        exitCode: 0,
+        durationMs: Math.max(0, Date.now() - checkStart),
+      });
+    }
+
+    const totalDurationMs = Math.max(0, Date.now() - startTime);
+
+    const afterContract = readBounded(canonical, record.contractPath, CONTRACT_LIMIT);
+    if (afterContract.identity !== record.contractIdentity || afterContract.digest !== record.contractDigest) {
+      fail("Pinned contract was mutated during check execution", "ECONTRACT");
+    }
+    const afterManifest = readBounded(canonical, record.manifestPath, MANIFEST_LIMIT);
+    if (afterManifest.identity !== record.manifestIdentity || afterManifest.digest !== record.manifestDigest) {
+      fail("Pinned manifest was mutated during check execution", "ECONTRACT");
+    }
+
+    const afterFiles = snapshotScopedFiles(canonical, record.contract.files, record.fileIdentities);
+    for (let i = 0; i < afterFiles.length; i++) {
+      const prev = beforeFiles[i];
+      const curr = afterFiles[i];
+      if (curr.exists !== prev.exists) {
+        fail(`Scoped file existence mutated during check execution: ${curr.path}`, "ECLAIMSTATE");
+      }
+      if (curr.digest !== prev.digest) {
+        fail(`Scoped file bytes mutated during check execution: ${curr.path}`, "ECLAIMSTATE");
+      }
+    }
+
+    const completedAt = new Date().toISOString();
+    record.endsAt = completedAt;
+    record.completion = {
+      disposition: "completed",
+      completedAt,
+      contractDigest: record.contractDigest,
+      manifestDigest: record.manifestDigest,
+      fileIdentities: record.fileIdentities,
+      fileDigests: afterFiles.map(({ path, identity: id, digest }) => ({ path, identity: id, digest })),
+      checks: checkResults,
+      totalDurationMs,
+    };
+    publish(record);
+    return publicClaim(record);
+  });
+}
+
+export function isCompleted(root, task) {
+  const record = readClaim(root, task);
+  return Boolean(record && record.completion);
 }
 
 /** An active packet is a projection of pinned task authority, never generic instructions. */
@@ -317,6 +548,7 @@ export function runClaimCommand(command, root, flags, positionalCount = 1) {
   try {
     const allowed = {
       claim: ["root", "task", "owner", "contract"], release: ["root", "task", "token"], context: ["root", "task", "change"],
+      complete: ["root", "task", "token"],
     }[command];
     if (!allowed || positionalCount !== 1 || !flags || Object.keys(flags).some((key) => !allowed.includes(key) || typeof flags[key] !== "string")) fail("Unknown flags, extra positional arguments or missing flag values", "EARGS");
     if (command === "claim") {
@@ -325,6 +557,9 @@ export function runClaimCommand(command, root, flags, positionalCount = 1) {
     } else if (command === "release") {
       if (typeof flags.token !== "string") fail("Use --task SLUG --token TOKEN", "EARGS");
       console.log(JSON.stringify({ ok: true, released: releaseTask(root, flags.task, flags.token) }, null, 2));
+    } else if (command === "complete") {
+      if (typeof flags.token !== "string" || typeof flags.task !== "string") fail("Use --task SLUG --token TOKEN", "EARGS");
+      console.log(JSON.stringify({ ok: true, completed: completeTask(root, flags.task, flags.token) }, null, 2));
     } else {
       console.log(JSON.stringify(contextPacket(root, { change: flags.change, task: flags.task }), null, 2));
     }

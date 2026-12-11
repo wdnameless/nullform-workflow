@@ -15,7 +15,9 @@ import {
   validateReviewEvidence,
   loadReviewEvidence,
   EVIDENCE_FILE,
+  LEGACY_MARKER,
 } from "../review/evidence.mjs";
+import { cmdReviewRun } from "../workflow-ci.mjs";
 import { nativeRunner, prepareEvidence } from "./fixtures/review-execution.mjs";
 
 function setupMockProject(root, changeId = "feat-test") {
@@ -554,4 +556,120 @@ test("review recovery: failed and incomplete native sessions cannot be resumed a
       assert.equal(existsSync(join(f.changeDir, EVIDENCE_FILE)), false);
     } finally { f.cleanup(); }
   });
+});
+
+test("R02: legacy-acceptance.md cannot exempt missing review evidence even with detailed explanation", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev-ev-legacy-"));
+  try {
+    const { changeDir } = setupMockProject(root, "feat-legacy");
+    writeFileSync(
+      join(changeDir, LEGACY_MARKER),
+      "This change predates the native review evidence mechanism and was verified by static review.",
+      "utf8"
+    );
+    const res = validateReviewEvidence({ root, changeId: "feat-legacy", tier: "T2" });
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some(err => /legacy-acceptance\.md cannot exempt missing review execution evidence/i.test(err)));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("R04: review-run binds session-log context into reviewer prompt and records evidence hash", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev-ev-session-"));
+  try {
+    setupMockProject(root, "feat-session");
+    const logRel = "session.jsonl";
+    writeFileSync(
+      join(root, logRel),
+      JSON.stringify({ type: "toolCall", name: "read", arguments: { path: "src/index.js" }, result: { exitCode: 0 } }) + "\n",
+      "utf8"
+    );
+
+    let receivedPrompt = "";
+    const capturingRunner = (args) => {
+      receivedPrompt = args.prompt;
+      return nativeRunner("sess-intent-1")(args);
+    };
+
+    const res = runReviewRecord({
+      root,
+      changeId: "feat-session",
+      role: "reviewer",
+      sessionLog: logRel,
+      ompRunner: capturingRunner,
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.record.sessionLog, logRel);
+    assert.ok(typeof res.record.sessionEvidenceHash === "string" && res.record.sessionEvidenceHash.length === 64);
+    assert.ok(receivedPrompt.includes("## Session intent and chronology"));
+    assert.ok(receivedPrompt.includes("read"));
+    assert.ok(receivedPrompt.includes("src/index.js"));
+
+    // Omitted sessionLog explicitly states not-provided
+    let omittedPrompt = "";
+    const omittingRunner = (args) => {
+      omittedPrompt = args.prompt;
+      return nativeRunner("sess-intent-2")(args);
+    };
+    const resOmitted = runReviewRecord({
+      root,
+      changeId: "feat-session",
+      role: "reviewer",
+      redo: true,
+      ompRunner: omittingRunner,
+    });
+    assert.equal(resOmitted.ok, true);
+    assert.equal(resOmitted.record.sessionLog ?? null, null);
+    assert.equal(resOmitted.record.sessionEvidenceHash ?? null, null);
+    assert.ok(omittedPrompt.includes("## Session intent and chronology\nExplicitly not-provided."));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("R04: review-run rejects malformed or oversized session-log before dispatch", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev-ev-bad-session-"));
+  try {
+    setupMockProject(root, "feat-badsess");
+    writeFileSync(join(root, "bad.jsonl"), "not json\n", "utf8");
+
+    let dispatched = false;
+    const runner = (args) => {
+      dispatched = true;
+      return nativeRunner()(args);
+    };
+
+    assert.throws(
+      () => runReviewRecord({ root, changeId: "feat-badsess", role: "reviewer", sessionLog: "bad.jsonl", ompRunner: runner }),
+      /malformed session log/i
+    );
+    assert.equal(dispatched, false);
+
+    // Escaping path rejected
+    assert.throws(
+      () => runReviewRecord({ root, changeId: "feat-badsess", role: "reviewer", sessionLog: "../escaped.jsonl", ompRunner: runner }),
+      /escapes project root/i
+    );
+    assert.equal(dispatched, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("R04: review-run CLI flag routing enforces --session-log requires argument", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev-ev-flag-"));
+  try {
+    setupMockProject(root, "feat-flag");
+    // Boolean true means --session-log had no argument
+    const exitCode = cmdReviewRun(root, {
+      change: "feat-flag",
+      role: "reviewer",
+      "session-log": true,
+    });
+    assert.equal(exitCode, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

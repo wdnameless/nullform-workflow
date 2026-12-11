@@ -189,6 +189,10 @@ export async function runHttpReview(invocation, { approveEndpoint, expectedProve
     rolePromptHash: provenance?.rolePromptHash ?? null, testFilesHash: provenance?.testFilesHash ?? null,
     baseRef: provenance?.baseRef ?? null, promptHash: provenance?.promptHash ?? null,
     productCommandHash: provenance?.productCommandHash ?? null,
+    ...(provenance?.sessionLog !== undefined && provenance?.sessionLog !== null ? {
+      sessionLog: provenance.sessionLog,
+      sessionEvidenceHash: provenance.sessionEvidenceHash ?? null,
+    } : {}),
     executor: EXECUTOR, declaredEndpoint: policy.endpoint, effectiveEndpoint, evidenceClass });
   const provenanceHash = createHash('sha256').update(JSON.stringify(originalProvenance)).digest('hex');
   if (expectedProvenanceHash !== null && expectedProvenanceHash !== provenanceHash) throw new Error('Execution provenance differs from the parent-authorized contract; refusing to dispatch');
@@ -336,7 +340,7 @@ export function createHttpExecutor({ root, policy, env = process.env, timeoutMs 
 }
 
 const REVIEW_RUN_FLAGS = ['root', 'harness', 'user-home', 'change', 'role', 'model', 'base-ref', 'product-command',
-  'redo', 'dry-run', 'dryRun', 'admission-policy', 'resume-session', 'mode', 'cross-model'];
+  'redo', 'dry-run', 'dryRun', 'admission-policy', 'resume-session', 'mode', 'cross-model', 'session-log', 'sessionLog'];
 const BOOLEAN_FLAGS = ['redo', 'dry-run', 'dryRun'];
 
 /**
@@ -347,5 +351,6 @@ export function assertReviewRunFlags(flags, positionals = 0) {
   if (positionals) throw new Error('review-run accepts no positional arguments');
   for (const key of Object.keys(flags || {})) if (!REVIEW_RUN_FLAGS.includes(key)) throw new Error(`review-run: unknown flag '--${key}'; allowed: ${REVIEW_RUN_FLAGS.map(name => `--${name}`).join(' ')}`);
   for (const key of BOOLEAN_FLAGS) if (flags?.[key] !== undefined && flags[key] !== true) throw new Error(`review-run: '--${key}' is a boolean flag and takes no value`);
+  if (flags?.['session-log'] === true || flags?.sessionLog === true || (typeof flags?.['session-log'] === 'string' && !flags['session-log'].trim()) || (typeof flags?.sessionLog === 'string' && !flags.sessionLog.trim())) throw new Error("review-run: '--session-log' requires a '<project-relative-path>' argument");
   return { redo: flags?.redo === true, dryRun: flags?.['dry-run'] === true || flags?.dryRun === true };
 }
