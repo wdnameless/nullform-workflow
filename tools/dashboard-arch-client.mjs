@@ -204,8 +204,9 @@ export const SKETCH_I18N_EN = String.raw`
       sketchBack: "back", sketchRelation: "module-to-module link",
 `;
 
-export const ARCH_CLIENT_JS = String.raw`  /* ===================== architecture: 3 modes ===================== */
+export const ARCH_CLIENT_JS = String.raw`  /* ===================== architecture: 4 modes ===================== */
   var ARCH_MODE = localStorage.getItem("nf-arch-mode") || "tree";
+  var archTouched = !!localStorage.getItem("nf-arch-mode");
   var archFilter = "";
   var selectedNode = null;
   var zoom = 1;
@@ -218,8 +219,13 @@ export const ARCH_CLIENT_JS = String.raw`  /* ===================== architecture
 
   function renderArch() {
     var host = document.getElementById("tab-arch");
+    var uaUrl = uaViewerUrl();
+    if (ARCH_MODE === "ua" && !uaUrl) ARCH_MODE = "tree";
+    if (!archTouched && uaUrl) ARCH_MODE = "ua";
     if (ARCH_MODE === "sketch") { renderSketchTab(host); return; }
+    if (ARCH_MODE === "ua") { renderUaTab(host, uaUrl); return; }
     var modes = [["tree", t("viewTree")], ["graph", t("viewGraph")], ["table", t("viewTable")]];
+    if (uaUrl) modes.push(["ua", t("viewUA")]);
     host.innerHTML =
       '<div class="map-tools">' +
       modes.map(function (m) {
@@ -230,7 +236,7 @@ export const ARCH_CLIENT_JS = String.raw`  /* ===================== architecture
       (ARCH_MODE === "tree" ? '<button class="exp-btn" data-collapse="1">' + t("collapseAll") + '</button><button class="exp-btn" data-collapse="0">' + t("expandAll") + "</button>" : "") +
       (ARCH_MODE === "graph" ? '<span class="chip">' + t("zoom") + ': <b id="zoom-val">' + Math.round(zoom * 100) + '%</b></span><button class="zoom-reset">' + t("reset") + "</button>" : "") +
       '<span class="chip">' + t("files") + " <b>" + num(DATA.arch.files) + "</b> · " + t("lines") + " <b>" + num(DATA.arch.lines) + "</b></span>" +
-      "</div>" +
+      "</div>" + uaLegendRow() +
       '<div class="arch-body"><div class="map-wrap" id="arch-canvas"></div><aside class="panel" id="arch-panel"></aside></div>';
 
     host.querySelectorAll(".mode-btn").forEach(function (b) {
@@ -249,9 +255,42 @@ export const ARCH_CLIENT_JS = String.raw`  /* ===================== architecture
     else drawTable();
     renderPanel();
   }
-  function setArchMode(m) { ARCH_MODE = m; localStorage.setItem("nf-arch-mode", m); renderArch(); }
+  function setArchMode(m) { ARCH_MODE = m; archTouched = true; localStorage.setItem("nf-arch-mode", m); renderArch(); }
   function setZoom(z) { zoom = Math.max(0.4, Math.min(2.5, z)); var el = document.getElementById("zoom-val"); if (el) el.textContent = Math.round(zoom * 100) + "%"; drawGraph(); }
-  function drawArch() { if (TAB === "arch") renderArch(); }`;
+  function drawArch() { if (TAB === "arch") renderArch(); }
+  /* --- UA-слой: легенда слоёв Understand-Anything, если граф найден --- */
+  var UA_COLORS = ["#6ea8fe", "#c58fff", "#ffb545", "#10b981", "#ff8a7a", "#6fd3e7", "#e7c46f", "#9db2ff"];
+  function uaState() { return (DATA.archGraph && DATA.archGraph.ua && DATA.archGraph.ua.found) ? DATA.archGraph.ua : null; }
+  function uaColor(name) { var h = 0, i; for (i = 0; i < String(name).length; i++) h = (h * 31 + String(name).charCodeAt(i)) >>> 0; return UA_COLORS[h % UA_COLORS.length]; }
+  function uaLegendRow() {
+    var ua = uaState();
+    if (!ua) return "";
+    var chips = (ua.layers || []).map(function (l) {
+      return '<span class="chip" title="' + esc(l.description || "") + '"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + uaColor(l.name) + ';margin-right:5px"></i>' + esc(l.name) + " <b>" + num(l.files) + "</b></span>";
+    }).join("");
+    var headHash = DATA.git && DATA.git.commit && DATA.git.commit.hash;
+    var stale = ua.gitCommitHash && headHash && String(ua.gitCommitHash).slice(0, 12) !== headHash;
+    var staleChip = stale ? '<span class="chip" title="' + t("uaStaleHint") + '">⚠ ' + t("uaStale") + "</span>" : "";
+    return '<div class="map-tools"><span class="chip">UA ' + esc(ua.version || "") + "</span>" + chips + staleChip + '<span class="chip" title="' + t("uaViewerHint") + '">↗ nullform ua</span></div>';
+  }
+  function uaViewerUrl() { var u = DATA.archGraph && DATA.archGraph.uaViewerUrl; return (typeof u === "string" && u.indexOf("http://127.0.0.1:") === 0) ? u : null; }
+  /* --- UA-режим: viewer во фрейме. Живой фрейм при опросе не трогаем. --- */
+  function renderUaTab(host, url) {
+    var frame = host.querySelector("#ua-frame");
+    if (frame && frame.getAttribute("src") === url) return;
+    var modes = [["tree", t("viewTree")], ["graph", t("viewGraph")], ["table", t("viewTable")], ["ua", t("viewUA")]];
+    host.innerHTML =
+      '<div class="map-tools">' +
+      modes.map(function (m) {
+        return '<button class="mode-btn' + (ARCH_MODE === m[0] ? " on" : "") + '" data-mode="' + m[0] + '">' + m[1] + "</button>";
+      }).join("") +
+      '<span class="chip">' + t("files") + " <b>" + num(DATA.arch.files) + "</b> · " + t("lines") + " <b>" + num(DATA.arch.lines) + "</b></span>" +
+      "</div>" +
+      '<iframe id="ua-frame" class="ua-frame" src="' + esc(url) + '" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" title="Understand-Anything"></iframe>';
+    host.querySelectorAll(".mode-btn").forEach(function (b) {
+      b.addEventListener("click", function () { setArchMode(b.getAttribute("data-mode")); });
+    });
+  }`;
 
 export const ARCH_MODES_JS = String.raw`
   /* --- режим 1: схема (дерево) --- */
@@ -263,8 +302,9 @@ export const ARCH_MODES_JS = String.raw`
     if (collapsed[node.name]) return { name: node.name, kind: node.kind, lines: node.lines, files: node.files, children: [] };
     return { name: node.name, kind: node.kind, lines: node.lines, files: node.files, children: (node.children || []).map(visibleTree) };
   }
-  function treeLayout(node) {
-    var rowH = 26, xGap = 230, cursor = 0, nodes = [], links = [];
+  function treeLayout(node, xGap) {
+    var rowH = 26, cursor = 0, nodes = [], links = [];
+    xGap = xGap || 230;
     (function walk(n, depth, parent) {
       var kids = n.children || [];
       var y = cursor * rowH;
@@ -284,10 +324,11 @@ export const ARCH_MODES_JS = String.raw`
   function drawTree() {
     var canvas = document.getElementById("arch-canvas");
     var tree = visibleTree(DATA.arch);
-    var lay = treeLayout(tree);
     var longest = 0;
-    lay.nodes.forEach(function (n) { if (String(n.node.name).length > longest) longest = String(n.node.name).length; });
+    (function scan(n) { if (String(n.name).length > longest) longest = String(n.name).length; (n.children || []).forEach(scan); })(tree);
     var boxW = Math.min(300, Math.max(140, longest * 7.2 + 30)), boxH = 22;
+    var lay = treeLayout(tree, boxW + 70);
+    var maxChars = Math.max(12, Math.floor((boxW - 26) / 7.2));
     var maxX = 0;
     lay.nodes.forEach(function (n) { if (n.x > maxX) maxX = n.x; });
     var W = (maxX + boxW + 40) * zoom, H = lay.height * zoom;
@@ -305,7 +346,7 @@ export const ARCH_MODES_JS = String.raw`
       var meta = nd.kind === "file" ? num(nd.lines) + " " + t("lines") : num(nd.files) + " " + t("files") + " · " + num(nd.lines) + " " + t("lines");
       return '<g class="' + cls + '" transform="translate(' + n.x + "," + n.y + ')" data-name="' + esc(nd.name) + '">' +
         '<rect width="' + boxW + '" height="' + boxH + '" rx="7"></rect>' +
-        '<text x="10" y="15">' + esc(nd.name) + (kids ? (collapsed[nd.name] ? " ▸" : " ▾") : "") + "</text>" +
+        '<text x="10" y="15">' + esc(truncLabel(nd.name, maxChars)) + (kids ? (collapsed[nd.name] ? " ▸" : " ▾") : "") + "</text>" +
         '<title>' + esc(nd.name) + " — " + esc(meta) + "</title></g>";
     }).join("");
 
@@ -318,6 +359,7 @@ export const ARCH_MODES_JS = String.raw`
       });
     });
   }
+  function truncLabel(s, max) { s = String(s); return s.length > max ? s.slice(0, max - 1) + "…" : s; }
   function mapExpandAll(collapse) {
     collapsed = {};
     if (collapse) (DATA.arch.children || []).forEach(function (c) { collapsed[c.name] = true; });
@@ -376,7 +418,7 @@ export const ARCH_MODES_JS = String.raw`
       return '<g class="gnode ' + esc(n.id.split("/")[0]) + dim + (selectedNode === n.id ? " sel" : "") + '" transform="translate(' + p.x + "," + p.y + ')" data-name="' + esc(n.id) + '">' +
         '<rect width="' + boxW + '" height="' + boxH + '" rx="8"></rect>' +
         '<text x="12" y="17">' + esc(n.id) + "</text>" +
-        '<text class="meta" x="12" y="31">' + num(n.files) + " " + t("files") + " · " + num(n.lines) + " " + t("lines") + "</text>" +
+        '<text class="meta" x="12" y="31">' + num(n.files) + " " + t("files") + " · " + num(n.lines) + " " + t("lines") + (n.layer ? " · " + esc(n.layer) : "") + "</text>" +
         '<title>' + esc(n.id) + "</title></g>";
     }).join("");
 
@@ -395,6 +437,7 @@ export const ARCH_MODES_JS = String.raw`
       var outs = archEdges().filter(function (e) { return e.from === n.id; }).map(function (e) { return e.to; });
       return '<div class="row' + (selectedNode === n.id ? " sel" : "") + '" data-name="' + esc(n.id) + '" style="cursor:pointer">' +
         '<span class="grow mono">' + esc(n.id) + "</span>" +
+        (n.layer ? '<span class="chip"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + uaColor(n.layer) + ';margin-right:5px"></i>' + esc(n.layer) + "</span>" : "") +
         '<span class="mono" style="color:var(--dim)">' + num(n.files) + " " + t("files") + " · " + num(n.lines) + " " + t("lines") + "</span>" +
         '<span class="chip">→ ' + (outs.length ? esc(outs.join(", ")) : t("noDeps")) + "</span>" +
         '<span class="chip">← ' + (ins.length ? esc(ins.join(", ")) : t("noDeps")) + "</span></div>";
@@ -408,7 +451,18 @@ export const ARCH_MODES_JS = String.raw`
   /* --- панель деталей --- */
   function renderPanel() {
     var panel = document.getElementById("arch-panel");
-    if (!selectedNode) { panel.innerHTML = '<div class="label">' + t("details") + '</div><div class="empty">' + t("selectNode") + "</div>"; return; }
+    var ua = uaState();
+    if (!selectedNode) {
+      var tourHtml = "";
+      if (ua && ua.tour.length) {
+        tourHtml = '<div class="label" style="margin-top:12px">' + t("uaTour") + "</div>" + ua.tour.map(function (s) {
+          return '<div class="kv"><span>' + s.order + ". " + esc(s.title) + "</span></div>" +
+            (s.description ? '<div class="note" style="margin:-2px 0 8px">' + esc(s.description) + "</div>" : "");
+        }).join("");
+      }
+      panel.innerHTML = '<div class="label">' + t("details") + '</div><div class="empty">' + t("selectNode") + "</div>" + tourHtml;
+      return;
+    }
     var n = nodeById(selectedNode);
     var fileNode = null;
     (function find(node) {
@@ -428,11 +482,12 @@ export const ARCH_MODES_JS = String.raw`
         '<div class="kv"><span>' + t("files") + "</span><b>" + num(n.files) + "</b></div>" +
         '<div class="kv"><span>' + t("lines") + "</span><b>" + num(n.lines) + "</b></div>" +
         '<div class="kv"><span>' + t("external") + "</span><b>" + num(n.external) + "</b></div>" +
+        (n.layer ? '<div class="kv"><span>' + t("uaLayer") + '</span><b><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + uaColor(n.layer) + ';margin-right:5px"></i>' + esc(n.layer) + "</b></div>" : "") +
         '<div class="label" style="margin-top:12px">' + t("outgoing") + "</div>" +
         (outs.length ? outs.map(function (e) { return '<div class="kv"><span class="mono">' + esc(e.to) + '</span><b>' + e.weight + ' <span class="note">' + e.kinds.map(function (k) { return t("dep" + k.charAt(0).toUpperCase() + k.slice(1)); }).join("/") + "</span></b></div>"; }).join("") : '<div class="empty">' + t("noDeps") + "</div>") +
         '<div class="label" style="margin-top:12px">' + t("incoming") + "</div>" +
         (ins.length ? ins.map(function (e) { return '<div class="kv"><span class="mono">' + esc(e.from) + "</span><b>" + e.weight + "</b></div>"; }).join("") : '<div class="empty">' + t("noDeps") + "</div>") +
-        (n.topFiles.length ? '<div class="label" style="margin-top:12px">' + t("topFiles") + "</div>" + n.topFiles.map(function (f) { return '<div class="kv"><span class="mono" style="font-size:11px">' + esc(f) + "</span></div>"; }).join("") : "");
+        (n.topFiles.length ? '<div class="label" style="margin-top:12px">' + t("topFiles") + "</div>" + n.topFiles.map(function (f) { var sum = (n.topSummaries || {})[f]; return '<div class="kv"><span class="mono" style="font-size:11px"' + (sum ? ' title="' + esc(sum) + '"' : "") + ">" + esc(f) + "</span></div>"; }).join("") : "");
     }
     panel.innerHTML = '<div class="label">' + t("details") + "</div>" + body;
   }`;

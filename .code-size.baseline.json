@@ -22,8 +22,8 @@
       "reason": ""
     },
     "tools/dashboard-collectors.mjs": {
-      "lines": 1697,
-      "reason": "G4 by evidence chain; trajectory loop detection; hud-status contract emitted from values already computed"
+      "lines": 1704,
+      "reason": "G4 by evidence chain; trajectory loop detection; hud-status contract emitted from values already computed; UA enrichment seam (2026-12-05): thin readUaGraph wiring, voting lives in ua-graph.mjs"
     },
     "tools/dashboard-ui.mjs": {
       "lines": 1364,

@@ -132,6 +132,8 @@ export function sanitizeArchState(data) {
       lines: Number(n.lines) || 0,
       external: Number(n.external) || 0,
       topFiles: Array.isArray(n.topFiles) ? n.topFiles.map((tf) => String(tf).replace(/\\/g, "/")) : [],
+      layer: typeof n.layer === "string" && n.layer ? n.layer.slice(0, 80) : null,
+      topSummaries: sanitizeSummaries(n.topSummaries),
     })),
     edges: (data.archGraph?.edges || []).map((e) => ({
       from: String(e.from || ""),
@@ -139,8 +141,45 @@ export function sanitizeArchState(data) {
       weight: Number(e.weight) || 0,
       kinds: Array.isArray(e.kinds) ? e.kinds.map(String) : [],
     })),
+    ua: sanitizeUa(data.archGraph?.ua),
   };
   return { arch, archDrill, archGraph };
+}
+
+/** Саммари топ-файлов: имена — пути без `..`, тексты — до 200 символов, не больше 8. */
+function sanitizeSummaries(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  const out = {};
+  for (const [name, summary] of Object.entries(raw).slice(0, 8)) {
+    const clean = String(name).replace(/\\/g, "/").replace(/\.\./g, "").slice(0, 300);
+    if (clean) out[clean] = String(summary ?? "").slice(0, 200);
+    if (Object.keys(out).length >= 8) break;
+  }
+  return out;
+}
+
+/** UA-блок для браузера: слои — имя/описание/счётчик, тур — первые 20 шагов по 8 файлов. */
+function sanitizeUa(ua) {
+  if (!ua || ua.found !== true) return { found: false };
+  const layers = (Array.isArray(ua.layers) ? ua.layers : []).slice(0, 32).map((l) => ({
+    name: String(l?.name || "").slice(0, 80),
+    description: String(l?.description || "").slice(0, 300),
+    files: Array.isArray(l?.files) ? l.files.length : 0,
+  })).filter((l) => l.name);
+  const tour = (Array.isArray(ua.tour) ? ua.tour : []).slice(0, 20).map((s) => ({
+    order: Number(s?.order) || 0,
+    title: String(s?.title || "").slice(0, 120),
+    description: String(s?.description || "").slice(0, 500),
+    files: (Array.isArray(s?.files) ? s.files : []).slice(0, 8).map((f) => String(f).replace(/\\/g, "/").slice(0, 300)),
+  }));
+  return {
+    found: true,
+    version: String(ua.version || "").slice(0, 40),
+    project: String(ua.project?.name || "").slice(0, 120),
+    gitCommitHash: String(ua.gitCommitHash || ua.project?.gitCommitHash || "").slice(0, 64),
+    layers,
+    tour,
+  };
 }
 
 /**

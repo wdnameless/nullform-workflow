@@ -189,6 +189,7 @@ export function generateDashboardHtml(data, options = {}) {
   .inp:focus { outline: none; border-color: var(--lime); }
   .arch-body { display: grid; grid-template-columns: 1fr 300px; gap: 12px; align-items: start; }
   @media (max-width: 1100px) { .arch-body { grid-template-columns: 1fr; } }
+  .ua-frame { width: 100%; height: calc(100vh - 280px); min-height: 480px; border: 1px solid var(--line); border-radius: var(--r); background: #0a0a0a; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; min-height: 120px; }
   .kv { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 12px; border-bottom: 1px solid var(--line-soft); }
   .kv:last-child { border-bottom: 0; }
@@ -417,6 +418,10 @@ ${SHELL_CSS}
       files: "файлов", lines: "строк", filter: "фильтр: имя модуля", zoom: "масштаб", reset: "сброс",
       details: "Детали", incoming: "Входящие", outgoing: "Исходящие", external: "Внешние импорты",
       topFiles: "Крупнейшие файлы", noDeps: "связей нет", selectNode: "Выберите узел, чтобы увидеть детали",
+      uaLayer: "UA-слой", uaTour: "Тур по коду (Understand-Anything)",
+      viewUA: "UA граф",
+      uaViewerHint: "Полный интерактивный граф: выполните nullform ua serve --open",
+      uaStale: "граф устарел", uaStaleHint: "knowledge-graph построен на другом коммите — перестройте /understand",
       kindCode: "код", kindLaw: "законы", kindSkills: "навыки", kindTests: "тесты", kindSpec: "спеки", kindOther: "прочее", kindRoot: "проект",
       depImport: "импорт", depRef: "ссылка",
 ${SKETCH_I18N_RU}
@@ -489,6 +494,10 @@ ${SHELL_I18N_RU}
       files: "files", lines: "lines", filter: "filter: module name", zoom: "zoom", reset: "reset",
       details: "Details", incoming: "Incoming", outgoing: "Outgoing", external: "External imports",
       topFiles: "Largest files", noDeps: "no links", selectNode: "Select a node to see details",
+      uaLayer: "UA layer", uaTour: "Code tour (Understand-Anything)",
+      viewUA: "UA graph",
+      uaViewerHint: "Full interactive graph: run nullform ua serve --open",
+      uaStale: "stale graph", uaStaleHint: "knowledge-graph was built at another commit — rerun /understand",
       kindCode: "code", kindLaw: "law", kindSkills: "skills", kindTests: "tests", kindSpec: "specs", kindOther: "other", kindRoot: "project",
       depImport: "import", depRef: "reference",
 ${SKETCH_I18N_EN}

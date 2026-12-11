@@ -27,6 +27,7 @@ import {
 } from "./dashboard-collectors.mjs";
 import { generateDashboardHtml } from "./dashboard-ui.mjs";
 import { serveArchRoute, serveDiffRoute, sanitizeArchState, runLifecycleCommand, runtimePath, readRuntime, writeRuntime } from "./dashboard-routes.mjs";
+import { attachUaViewerUrl, stopUaViewers } from "./ua-embed.mjs";
 export {
   DASHBOARD_BUILD, DASHBOARD_PROTOCOL, DASHBOARD_PROTOCOL_VERSION,
   REQUIRED_ARTIFACTS_BY_TIER, calibrationHint, collectCritique, collectDashboardData,
@@ -560,7 +561,7 @@ function handleRequest(req, res, absRoot, session = null, options = {}) {
   if (url.pathname === "/api/state") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     const raw = collectDashboardData(absRoot, { session: currentSession });
-    res.end(JSON.stringify(sanitizeHttpState(raw)));
+    res.end(JSON.stringify(attachUaViewerUrl(sanitizeHttpState(raw), absRoot)));
     return;
   }
 
@@ -582,7 +583,7 @@ function handleRequest(req, res, absRoot, session = null, options = {}) {
 
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   const raw = collectDashboardData(absRoot, { session: currentSession });
-  res.end(generateDashboardHtml(sanitizeHttpState(raw), options));
+  res.end(generateDashboardHtml(attachUaViewerUrl(sanitizeHttpState(raw), absRoot), options));
 }
 
 /** Запустить сервер дашборда на первом свободном порту. */
@@ -1010,8 +1011,8 @@ export async function main(argv = process.argv.slice(2)) {
     process.stdout.write(`Nullform Workflow dashboard: ${url}\n`);
 
     const cleanup = () => {
+      try { stopUaViewers(); } catch {}
       try {
-        const info = readRuntime(absRoot, key);
         if (info && info.pid === process.pid) {
           rmSync(runtimePath(absRoot, key), { force: true });
           const legacy = readRuntime(absRoot);

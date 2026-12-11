@@ -15,6 +15,7 @@ import { isPositiveOracleVerdict, isNegativeOracleVerdict, validateReviewEvidenc
 import { loopsOfTranscript } from "./trajectory.mjs";
 import { emitHudStatus } from "./hud-status.mjs";
 import { isBinaryName, collectArchDrill } from "./arch-drill.mjs";
+import { readUaGraph, dominantLayer } from "./ua-graph.mjs";
 import { collectHumanGap, checksAge, runStatusOf } from "./dashboard-needed.mjs";export function projectToken(absPath) {
   return createHash("sha256").update(resolve(absPath)).digest("hex").slice(0, 16);
 }
@@ -1646,6 +1647,17 @@ export function collectDependencyGraph(absRoot, modules) {
     }
   }
 
+  // UA-обогащение: слои/тур/саммари из knowledge-graph.json, если он есть.
+  // Без файла граф прежний — детерминированная база не зависит от LLM-артефакта.
+  const ua = readUaGraph(absRoot);
+  const layerByFile = new Map();
+  if (ua.found) {
+    for (const layer of ua.layers) {
+      for (const f of layer.files) {
+        if (!layerByFile.has(f)) layerByFile.set(f, layer.name);
+      }
+    }
+  }
   const nodeIds = new Set(modules.map((m) => m.name));
   nodeIds.add("root");
   nodeIds.add("tools/tests");
@@ -1663,6 +1675,11 @@ export function collectDependencyGraph(absRoot, modules) {
         outWeight: outgoing,
         inWeight: incoming,
         topFiles: mod ? (mod.files || []).filter((f) => !isBinaryName(f.name)).slice(0, 8).map((f) => f.name) : [],
+        layer: ua.found && mod ? dominantLayer((mod.files || []).map((f) => f.name), layerByFile) : null,
+        topSummaries: ua.found && mod
+          ? Object.fromEntries((mod.files || []).filter((f) => ua.summariesByFile[f.name]).slice(0, 8)
+              .map((f) => [f.name, ua.summariesByFile[f.name].slice(0, 200)]))
+          : {},
       };
     })
     .filter((n) => n.files > 0 || n.id === "root");
@@ -1671,8 +1688,15 @@ export function collectDependencyGraph(absRoot, modules) {
     .map((e) => ({ from: e.from, to: e.to, weight: e.weight, kinds: [...e.kinds] }))
     .sort((a, b) => b.weight - a.weight);
 
-  return { nodes, edges: edgeList, scannedFiles: files.length };
+  return {
+    nodes, edges: edgeList, scannedFiles: files.length,
+    ua: ua.found
+      ? { found: true, version: ua.version, project: ua.project, gitCommitHash: ua.project?.gitCommitHash || "", layers: ua.layers, tour: ua.tour }
+      : { found: false },
+  };
 }
+
+/** UA-голосование живёт в ua-graph.mjs рядом с проекцией графа. */
 
 /* ------------------------------------------------------------------ */
 /*  HTML                                                               */

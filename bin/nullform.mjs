@@ -104,7 +104,7 @@ function translateParseError(err) {
  * surface instead of two that can drift apart. `quality` needs this for --stack,
  * --changed and --baseline; `workflow` has always worked this way.
  */
-const PASSTHROUGH = { workflow: "workflowArgs", quality: "qualityArgs", pack: "packArgs" };
+const PASSTHROUGH = { workflow: "workflowArgs", quality: "qualityArgs", pack: "packArgs", ua: "uaArgs" };
 
 const INIT_COMMANDS = ["init", "inspect", "doctor", "update", "capabilities", "evidence", "setup", "heal"];
 
@@ -1105,6 +1105,12 @@ function emitPackInstallResult(receipt, isJson, output) {
   output.write(`Successfully installed ${receipt.name}@${receipt.version}\n`);
 }
 
+/** `nullform ua check|serve` — обёртка над tools/ua-viewer.mjs. */
+export async function runUaCommand(uaArgs = [], deps = {}) {
+  const run = deps.runUaCommand || (await import("../tools/ua-viewer.mjs")).runUaCommand;
+  return run(uaArgs, deps);
+}
+
 /**
  * `nullform pack install <pack> --harness <name> --root <dir> [--dry-run] [--yes] [--json]`
  */
@@ -1297,7 +1303,8 @@ Workflow Usage:
   nullform quality detect
   nullform quality install --dry-run
   nullform quality check --changed
-
+  nullform ua check                 проверить Node/npx/UA-граф проекта
+  nullform ua serve --open          открыть полный интерактивный граф
 Capabilities Options:
   --json             Output structured JSON capabilities report
 
@@ -1321,6 +1328,7 @@ const COMMANDS = {
   capabilities: runCapabilitiesCommand,
   evidence: runEvidenceCommand,
   pack: (o, d) => runPackCommand(o.packArgs, d),
+  ua: (o, d) => runUaCommand(o.uaArgs, d),
 };
 
 export async function main(argv = process.argv.slice(2), deps = {}) {

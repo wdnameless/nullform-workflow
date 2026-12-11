@@ -294,6 +294,20 @@ test("generateDashboardHtml: содержит ключевые секции да
   assert.ok(html.includes("renderOverview") && html.includes("renderLogs") && html.includes("renderDiffs") && html.includes("renderCritique"), "секции перерисовываются без перезагрузки");
 });
 
+test("client JS strings parse: embedded browser code has no syntax errors", async () => {
+  const { Script } = await import("node:vm");
+  const arch = await import("../dashboard-arch-client.mjs");
+  const shell = await import("../dashboard-shell-client.mjs");
+  for (const [name, src] of Object.entries({
+    SKETCH_CLIENT_JS: arch.SKETCH_CLIENT_JS,
+    ARCH_CLIENT_JS: arch.ARCH_CLIENT_JS,
+    ARCH_MODES_JS: arch.ARCH_MODES_JS,
+    SHELL_CLIENT_JS: shell.SHELL_CLIENT_JS,
+  })) {
+    assert.doesNotThrow(() => new Script(src, { filename: `${name}.js` }), `${name} must parse`);
+  }
+});
+
 test("parseArgs: валидация аргументов CLI, включая --checks и --serve", () => {
   const clean = parseArgs(["--root", "proj", "--output", "o.html", "--port", "5000", "--open", "--checks", "--serve", "--ensure", "--no-open"]);
   assert.equal(clean.root, "proj");
