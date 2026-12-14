@@ -119,6 +119,9 @@
     "rel": "tools/arch-drill.mjs"
   },
   {
+    "rel": "tools/audit-profile.mjs"
+  },
+  {
     "rel": "tools/audit.ps1"
   },
   {
@@ -128,6 +131,9 @@
     "rel": "tools/auto-review.mjs"
   },
   {
+    "rel": "tools/bench-analytics.mjs"
+  },
+  {
     "rel": "tools/bench-budget.mjs"
   },
   {
@@ -135,6 +141,9 @@
   },
   {
     "rel": "tools/bench-session-runner.ts"
+  },
+  {
+    "rel": "tools/bench-smoke.mjs"
   },
   {
     "rel": "tools/benchmark.mjs"
@@ -167,6 +176,24 @@
     "rel": "tools/context-inbox.mjs"
   },
   {
+    "rel": "tools/daily-clients-bench.mjs"
+  },
+  {
+    "rel": "tools/daily-clients-core.mjs"
+  },
+  {
+    "rel": "tools/daily-clients-mcp.mjs"
+  },
+  {
+    "rel": "tools/daily-mcp-embed-preload.mjs"
+  },
+  {
+    "rel": "tools/daily-mcp-hindsight-proxy.mjs"
+  },
+  {
+    "rel": "tools/daily-roles.mjs"
+  },
+  {
     "rel": "tools/dashboard-arch-client.mjs"
   },
   {
@@ -194,7 +221,13 @@
     "rel": "tools/debt-ledger.mjs"
   },
   {
+    "rel": "tools/doctor-checks.mjs"
+  },
+  {
     "rel": "tools/doctor-lite.mjs"
+  },
+  {
+    "rel": "tools/doctor-shared.mjs"
   },
   {
     "rel": "tools/doctor.mjs"
@@ -218,7 +251,13 @@
     "rel": "tools/hud-status.mjs"
   },
   {
+    "rel": "tools/install-detect.mjs"
+  },
+  {
     "rel": "tools/install-harness.mjs"
+  },
+  {
+    "rel": "tools/install-store.mjs"
   },
   {
     "rel": "tools/installation/adapters.mjs"
@@ -285,6 +324,9 @@
   },
   {
     "rel": "tools/quality.mjs"
+  },
+  {
+    "rel": "tools/quality/engine.mjs"
   },
   {
     "rel": "tools/quality/parsers.mjs"
@@ -362,6 +404,9 @@
     "rel": "tools/skill-audit.mjs"
   },
   {
+    "rel": "tools/skill-security.mjs"
+  },
+  {
     "rel": "tools/skills-doctor.mjs"
   },
   {
@@ -395,7 +440,22 @@
     "rel": "tools/tripwire.mjs"
   },
   {
+    "rel": "tools/ua-embed.mjs"
+  },
+  {
+    "rel": "tools/ua-graph.mjs"
+  },
+  {
+    "rel": "tools/ua-viewer.mjs"
+  },
+  {
     "rel": "tools/usage-audit.mjs"
+  },
+  {
+    "rel": "tools/verify-profile.mjs"
+  },
+  {
+    "rel": "tools/verify-shared.mjs"
   },
   {
     "rel": "tools/verify.mjs"

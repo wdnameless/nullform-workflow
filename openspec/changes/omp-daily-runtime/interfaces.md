@@ -1,0 +1,1 @@
+MCP owns tools/daily-mcp*.mjs (Node preload for embedding calls and stdio memory guard). Roles owns tools/daily-roles*.mjs (catalog, assignments, --apply). Clients owns tools/daily-clients*.mjs (stdio MCP bridge and benchmark). Corresponding tests in tools/tests/. Parent owns machine settings and deployment. No credentials in outputs.

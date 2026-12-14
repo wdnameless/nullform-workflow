@@ -102,6 +102,25 @@ nullform heal              # doctor -> разрешённый ремонт -> do
 
 ---
 
+## OMP: модели и проверка подключения
+
+Из корня репозитория или установленного харнесса:
+
+```bash
+node tools/daily-roles.mjs show
+node tools/daily-roles.mjs models --provider opencode-go
+node tools/daily-roles.mjs set --daily
+node tools/daily-roles.mjs set --agent reviewer=opencode-go/muse-ember-1.1-free
+```
+
+`set` показывает изменения глобального `~/.omp/agent/config.yml`; для записи добавьте `--apply`. Профиль `--daily` назначает Muse Ember 1.1 Free помощникам и ограничивает параллелизм до трёх, не меняя `default` и `web`.
+
+`node tools/daily-clients-bench.mjs --client codex` запускает Astra 6.3 High через провайдер `openai-codex` в OMP. Отдельный Codex CLI не нужен. Без `--client` сравниваются также `agy` с Neon Medium и OMP с Muse. Каждая модель получает отдельную временную папку и одинаковую задачу записи файла. Прогон расходует квоты подключённых аккаунтов.
+
+Для индекса Google подключите `tools/daily-mcp-embed-preload.mjs` через `node --import` перед точкой входа MCP (на Windows используйте `file:///D:/...`). Лимит 60 запросов в минуту общий для процессов с одним файлом состояния; дневную квоту он не увеличивает. Для Hindsight запускайте `node tools/daily-mcp-hindsight-proxy.mjs --config <путь>` с исходным HTTP-профилем `mcpServers.hindsight` вне репозитория. Не передавайте ключи в аргументах.
+
+Опциональный мост Antigravity: `node tools/daily-clients-mcp.mjs --project <абсолютный-путь>`. По умолчанию доступны инструменты чтения. Рабочая папка не заменяет системную песочницу: подключайте мост только к доверенному клиенту.
+
 ## Почему Nullform
 
 **Харнесс даёт агенту инструменты. Nullform добавляет правила работы и проверку результата.**

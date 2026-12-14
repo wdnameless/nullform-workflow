@@ -7,17 +7,22 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { preProcessFile } from "typescript";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const REPO_ROOT = resolve(__dirname, "../..");
 
 // Entry points the live harness must boot: missing transitive deps = ERR_MODULE_NOT_FOUND at runtime.
-const ENTRYPOINTS = ["tools/dashboard.mjs", "tools/workflow.mjs"];
+const ENTRYPOINTS = [
+  "tools/dashboard.mjs", "tools/workflow.mjs", "tools/doctor.mjs",
+  "tools/verify.mjs", "tools/benchmark.mjs", "tools/quality.mjs", "tools/skill-audit.mjs",
+];
 
 function relativeImportsOf(source) {
-  const pattern = /from\s+["'](\.[^"']+)["']/g;
-  return [...new Set([...source.matchAll(pattern)].map((m) => m[1]))].filter((s) => s.endsWith(".mjs"));
+  return preProcessFile(source).importedFiles
+    .map(({ fileName }) => fileName)
+    .filter((name) => name.startsWith(".") && name.endsWith(".mjs"));
 }
 
 function closureOf(entryRel) {

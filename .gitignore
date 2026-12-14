@@ -20,6 +20,8 @@ data/
 backups/
 .deepwork/
 .tmp/
+# The codebase index reads only the root ignore file, not bench/.gitignore.
+/bench/runs/
 jev-policy.json
 jev-evaluation.json
 .jev-optout
