@@ -99,6 +99,21 @@ test("google-decision: generateContent fallback for non-decision models", (t) =>
   ].join("\n"));
 });
 
+test("google-decision: multi-question answers add model hint and clarify lines", (t) => {
+  runBun(t, [
+    "const payload = { answers: { skill: { choice: 's1', confidence: 0.95, probabilities: { s1: 0.95 } }, complexity: { score: 2.94, confidence: 0.95, probabilities: { 0: 0.01, 1: 0.02, 2: 0.03, 3: 0.94 }, legend: { 0: 'small', 1: 'medium', 2: 'complex', 3: 'architectural' } }, clarify: { noul: 0.91, confidence: 0.91 } } };",
+    "const pi = mockPi(SKILLS);",
+    "const res = await runOnce({ env: { GOOGLE_AI_STUDIO_API_KEY: 'k' }, fetchFn: async () => ({ ok: true, json: async () => payload }) }, pi);",
+    "assert.ok(res && res.message, 'multi answers must suggest');",
+    "assert.ok(res.message.content.includes('[Google Decision] Recommended skill: s1'));",
+    "assert.ok(res.message.content.includes('Model hint: architectural (complexity 2.94/3)'));",
+    "assert.ok(res.message.content.includes('Clarify first: task looks ambiguous (0.91).'));",
+    "const quiet = { answers: { skill: { choice: 's1', confidence: 0.95 }, clarify: { noul: 0.2, confidence: 0.9 } } };",
+    "const res2 = await runOnce({ env: { GOOGLE_AI_STUDIO_API_KEY: 'k' }, fetchFn: async () => ({ ok: true, json: async () => quiet }) }, mockPi(SKILLS));",
+    "assert.equal(res2.message.content, '[Google Decision] Recommended skill: s1');",
+  ].join("\n"));
+});
+
 test("google-decision: fetch errors are sanitized in logs", (t) => {
   runBun(t, [
     "const pi = mockPi(SKILLS);",
