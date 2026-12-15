@@ -27,7 +27,7 @@ function runBun(t, body) {
     "}",
     'const SKILLS = [{ source: "skill", name: "skill:s1", description: "desc one" }, { source: "skill", name: "skill:s2", description: "desc two" }];',
     "function fetchReturning(payload, counter) {",
-    "  return async () => { if (counter) counter.n++; return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: typeof payload === 'string' ? payload : JSON.stringify(payload) }] } }] }) }; };",
+    "  return async () => { if (counter) counter.n++; if (typeof payload === 'string') return { ok: true, json: async () => ({ answers: {} }) }; return { ok: true, json: async () => ({ answers: { skill: { choice: payload.skill, confidence: payload.confidence, probabilities: {} } } }) }; };",
     "}",
     "const TASK = 'please refactor the dashboard collectors module structure';",
     "async function runOnce(options, pi, ctx) {",
@@ -74,7 +74,7 @@ test("google-decision: low, invalid and ghost decisions stay silent", (t) => {
 test("google-decision: no key, opt-out, secret prompt and sub-agent never call the API", (t) => {
   runBun(t, [
     "let counter = { n: 0 };",
-    "assert.equal(await runOnce({ env: {}, fetchFn: fetchReturning({ skill: 's1', confidence: 0.99 }, counter) }, mockPi(SKILLS)), undefined);",
+    "assert.equal(await runOnce({ env: {}, home: '/nonexistent-home-xyz', fetchFn: fetchReturning({ skill: 's1', confidence: 0.99 }, counter) }, mockPi(SKILLS)), undefined);",
     "assert.equal(counter.n, 0);",
     "assert.equal(await runOnce({ env: { GOOGLE_AI_STUDIO_API_KEY: 'k', GOOGLE_DECISION_OPTOUT: '1' }, fetchFn: fetchReturning({ skill: 's1', confidence: 0.99 }, counter) }, mockPi(SKILLS)), undefined);",
     "assert.equal(counter.n, 0);",
@@ -86,6 +86,16 @@ test("google-decision: no key, opt-out, secret prompt and sub-agent never call t
     "const secretRes = await piSecret.handlers.get('before_agent_start')({ type: 'before_agent_start', prompt: 'my api_key = abcdefghijklmnop please refactor this module' }, { agent: { kind: 'main' } });",
     "assert.equal(secretRes, undefined);",
     "assert.equal(counter.n, 0);",
+  ].join("\n"));
+});
+
+test("google-decision: generateContent fallback for non-decision models", (t) => {
+  runBun(t, [
+    "const pi = mockPi(SKILLS);",
+    "const fetchFn = async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ skill: 's2', confidence: 0.9 }) }] } }] }) });",
+    "const res = await runOnce({ env: { GOOGLE_AI_STUDIO_API_KEY: 'k' }, model: 'gemini-2.5-flash', fetchFn }, pi);",
+    "assert.ok(res && res.message, 'flash fallback must suggest');",
+    "assert.equal(res.message.content, '[Google Decision] Recommended skill: s2');",
   ].join("\n"));
 });
 
