@@ -273,9 +273,6 @@ function cmdStart(root, flags) {
       }
     }
 
-    const budgets = loadBudgets(root);
-    const tierBudget = budgets[tier] ?? DEFAULT_BUDGETS[tier] ?? 45;
-
     const st = {
       version: 1,
       tier,
@@ -307,11 +304,9 @@ function cmdStart(root, flags) {
     save(root, st);
     logEvent(root, "start", `${tier} — ${st.task}`);
     console.log(`workflow: ${tier} task opened — ${st.task}`);
-    console.log(`  budget: ${tierBudget} tool calls for ${tier}`);
     if (autoConfig) {
       console.log(`  auto: guarded autonomous mode enabled (allow: "${autoConfig.allow}", max-diff: ${autoConfig.maxDiff})`);
     }
-    printRemainingArtifacts(tier, st);
     return 0;
   });
 }
