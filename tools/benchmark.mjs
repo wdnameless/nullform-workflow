@@ -748,6 +748,7 @@ export function runBenchmark(options) { // code-size:allow
       runDir,
       tier: task.tier || "standard",
       run: item.runNumber,
+      model: item.model || task.model || null,
       startedAt,
       durationMs,
       status,

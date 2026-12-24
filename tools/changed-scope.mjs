@@ -51,6 +51,17 @@ export function resolveBaseRef(root, explicitBase = null) {
   return null;
 }
 
+export function requiredGateBase(root, explicit) {
+  const push = (process.env.EVENT_NAME || process.env.GITHUB_EVENT_NAME) === "push";
+  const before = process.env.PUSH_BASE || process.env.GITHUB_EVENT_BEFORE;
+  const requested = explicit ?? (push && before && !/^0+$/.test(before)
+    ? before : process.env.BASE_REF || process.env.GITHUB_BASE_REF);
+  const base = !explicit && requested && !(push && requested === before) && gitRevParse(root, `origin/${requested}`)
+    ? `origin/${requested}` : resolveBaseRef(root, requested);
+  if (!base || !gitRevParse(root, base)) throw new Error("no base ref resolvable");
+  return base;
+}
+
 export function gitDiff(root, args) {
   try {
     return execFileSync("git", ["diff", ...args], {
@@ -106,7 +117,16 @@ export function findMatchingSuite(root, targetFile, suitesDir = "tools/tests") {
     join(root, suitesDir, `p-${base}.test.mjs`),
   ];
 
-  const stripped = base.replace(/^(workflow|dashboard|bench)-/, "");
+  if (dir === "tools/workflow") {
+    const suite = {
+      claims: "task-completion", outcomes: "task-outcomes", compare: "workflow-operations",
+      artifact: "workflow-gate", settle: "workflow-gate",
+    }[base] ?? `workflow-${base}`;
+    candidates.push(join(root, suitesDir, `${suite}.test.mjs`));
+  }
+  if (norm === "tools/workflow.mjs") candidates.push(join(root, suitesDir, "workflow-gate.test.mjs"));
+
+  const stripped = base.replace(/^(workflow|bench)-/, "");
   if (stripped !== base) {
     candidates.push(join(root, suitesDir, `${stripped}.test.mjs`));
   }

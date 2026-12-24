@@ -23,7 +23,7 @@ export const CANONICAL_BENCHMARK = Object.freeze({
       ms: 1250,
       tests: 0,
     },
-    "@explorer": {
+    "@scout": {
       calls: 6,
       usage: { output: 850, cacheWrite: 2400, cacheRead: 14500 },
       ms: 2100,

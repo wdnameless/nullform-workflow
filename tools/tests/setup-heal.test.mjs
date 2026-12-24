@@ -22,7 +22,7 @@ function envFor(userHome) {
   }
   Object.assign(env, {
     HOME: userHome, USERPROFILE: userHome, NULLFORM_USER_HOME: userHome,
-    NF_NO_DASHBOARD: "1", NF_NO_OPEN: "1",
+    NF_NO_OPEN: "1",
   });
   return env;
 }

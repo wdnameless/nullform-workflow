@@ -154,6 +154,7 @@ export function runCrossModelReview({
     productCommand,
     admissionPolicy: flags["admission-policy"] || flags.admissionPolicy,
     resumeSessionDir: null,
+    sessionLog: flags["session-log"] ?? flags.sessionLog ?? null,
     dryRun: false,
     harness: gate.harness,
     httpExecutor,

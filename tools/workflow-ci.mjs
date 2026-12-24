@@ -15,7 +15,6 @@ import {
   isNegativeOracleVerdict,
   isAcceptanceArtifactFilename,
   validateReviewEvidence,
-  LEGACY_MARKER,
   isSupersededOracleArtifact,
   recordStageB,
   runReviewRecord,
@@ -664,13 +663,9 @@ export function cmdCheckCi(root, flags = {}) {
     return 1;
   }
 
-  // Legacy changes predate oracle-artifact and native-evidence; marker = exemption.
-  let oracleRelForCommit = null;
-  if (!existsSync(join(changeDir, LEGACY_MARKER))) {
-    const oracleFiles = validateCheckCiOracleFiles(root, relChangeDir);
-    if (!oracleFiles.ok) return 1;
-    oracleRelForCommit = oracleFiles.oracleRelForCommit;
-  }
+  const oracleFiles = validateCheckCiOracleFiles(root, relChangeDir);
+  if (!oracleFiles.ok) return 1;
+  let oracleRelForCommit = oracleFiles.oracleRelForCommit;
 
   // T3 additionally requires worktrees.md
   if (tier === "T3") {
@@ -704,10 +699,8 @@ export function cmdCheckCi(root, flags = {}) {
   // In the push gate the post-acceptance scan is scoped to this change directory:
   // a later commit touching unrelated files cannot taint an archived acceptance.
   const evidenceRevision = flags['evidence-revision'] ? String(flags['evidence-revision']) : null;
-  if (!revRes.legacy) { // legacy: no native acceptance commit to walk from
-    const gitCode = validateCheckCiGit(root, oracleRelForCommit || join(relChangeDir, "review-evidence.json"), baseRef, evidenceRevision ? relChangeDir : null);
-    if (gitCode !== 0) return gitCode;
-  }
+  const gitCode = validateCheckCiGit(root, oracleRelForCommit || join(relChangeDir, "review-evidence.json"), baseRef, evidenceRevision ? relChangeDir : null);
+  if (gitCode !== 0) return gitCode;
   if (!flags["skip-quality"] && !flags.skipQuality) {
     const qg = checkQualityGates(root, flags);
     if (!qg.ok) return 1;
@@ -899,6 +892,7 @@ export function cmdReviewRun(root, flags, positionals = 0) {
       baseRef: flags["base-ref"] || flags.baseRef, prompt: flags.prompt, redo,
       productCommand, admissionPolicy: flags["admission-policy"] || flags.admissionPolicy,
       resumeSessionDir: flags["resume-session"] ?? flags.resumeSession ?? null,
+      sessionLog: flags["session-log"] ?? flags.sessionLog ?? null,
       dryRun, harness: gate.harness, httpExecutor, policy,
       ompRunner: flags.ompRunner,
     });

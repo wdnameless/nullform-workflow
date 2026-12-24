@@ -535,6 +535,17 @@ export function updateOpenclawJson(existingPath, preflightedJson, slashRoot) {
   return JSON5.stringify(cfg, null, 2) + "\n";
 }
 
+export function getDisabledMarkdownAdapter(slashRoot) {
+  return [
+    "# Nullform Workflow (OFF)",
+    "",
+    "Nullform Workflow is currently OFF. Work directly without workflow gates or factory steps.",
+    `To re-enable when the user asks (\`/nullform workflow on\`), run: \`node "${slashRoot}/bin/nullform.mjs" workflow on\`.`,
+    `Configuration guide: ${slashRoot}/core/CONFIG.md.`,
+    "",
+  ].join("\n");
+}
+
 export function getMarkdownAdapter(slashRoot, title = "NULLFORM WORKFLOW Adapter", report = null) {
   if (report) {
     const modules = Object.entries(report.modules || {}).map(([id, value]) => ({ id, ...value }));
@@ -543,7 +554,11 @@ export function getMarkdownAdapter(slashRoot, title = "NULLFORM WORKFLOW Adapter
       `# ${title}`,
       "",
       "Use host tools only when actually available in this session and permitted. Configuration/declarations are not execution evidence.",
-      "For general requests and routine edits work directly: no mandatory external tracker, dashboard, interview or coding specification. Escalate planning and independent checks with risk.",
+      "Answer questions and searches directly. No mandatory external tracker.",
+      `Toggle & config: on \`/nullform workflow off\` or \`/nullform workflow on\`, run \`node "${slashRoot}/bin/nullform.mjs" workflow off|on\`. Settings live in \`~/.nullform/config.json\` and \`.nullform.json\` (guide: ${slashRoot}/core/CONFIG.md).`,
+      `For development by default, read ${slashRoot}/core/FACTORY.md and run node "${slashRoot}/bin/nullform.mjs" factory from the project. Resolve missing decisions with the user, then plan, implement, review and verify autonomously. Learn only after explicit chat approval of this receipt.`,
+      "Engineering defaults (configurable in JSON): write no code comments unless legally required, tool pragma, or explicitly requested; never leave commented-out code; constructively critique flawed or risky proposals and raise requests to a clear engineering standard; stop and warn upfront when something is impossible, contradictory, or unverified.",
+      `For an architecture board use node "${slashRoot}/bin/nullform.mjs" floorplan as described in ${slashRoot}/core/FACTORY.md.`,
       "Understand the request and existing implementation first. Reuse > stdlib > platform > installed dependency > minimum code. Preserve human data and security boundaries.",
       "Validate the actual result with an appropriate command, scenario or inspected output. Report what ran, its result and unverified limits; never claim completion from configuration alone.",
       "",
@@ -575,7 +590,7 @@ export function getMarkdownAdapter(slashRoot, title = "NULLFORM WORKFLOW Adapter
     "- Анализ до кода: инвентаризация существующего кода (reuse > stdlib > platform > installed dep > 1 line > minimum).",
     "- Сохранение данных: никогда не перезаписывать пользовательские секции, identity (SOUL/USER) и конфигурацию оператора.",
     "- Честность проверки: никаких заявлений о готовности без выполненных проверок. Отчёт о проверенном и границах.",
-    "- Обычные запросы: прямое выполнение без обязательных трекеров, дашбордов и церемоний.",
+    `- Для разработки по умолчанию: ${slashRoot}/core/FACTORY.md. Вопросы и поиск — напрямую.`,
     "",
     "## 2. Гейты и процедуры по запросу",
     `- Запуск задачи: \`nullform workflow start --tier <T0|T1|T2|T3> --task "<описание>"\` (или \`node '${slashRoot}/tools/workflow.mjs' start ...\`)`,

@@ -13,6 +13,7 @@ const inspectBudget = budgetModule.inspectBudget;
 const { projectHttpRecord, validateHttpRecord } = httpEvidence;
 import { isBrandedExecutor, credentialEnvForProvider } from './http-runtime.mjs';
 import { assertProductExecutionInvariant } from './native-tools.mjs';
+import { readSessionIntent } from './session-intent.mjs';
 
 export const EVIDENCE_FILE = 'review-evidence.json';
 /** Explicit marker: this change was accepted before native evidence existed. */
@@ -221,7 +222,7 @@ function projectNative(events, role) {
   }
   return { context, productExecutions, sessionId: sessions[0].id, provider: final.provider, model: final.model, isFallback: events.some(e => e.type === 'model_change' && e.isFallback), usage: { input, output, cacheRead, cacheWrite, totalTokens, costUsd, costSource: 'native-fixed-tariff' }, report, stopReason: final.stopReason, startedAt, completedAt, ...extractVerdict(role, report) };
 }
-function buildPrompt(root, changeId, role, baseRef, productCommand) {
+function buildPrompt(root, changeId, role, baseRef, productCommand, sessionContext = '') {
   const roleBody = readFileSync(resolveRoleDefinition(root, role), 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
   const manifest = readFileSync(safeFile(root, join('openspec', 'changes', changeId, 'manifest.md')), 'utf8');
   let context = '';
@@ -232,6 +233,9 @@ function buildPrompt(root, changeId, role, baseRef, productCommand) {
     const untracked = Object.keys(snapshot.untracked || {}).filter(p => !isStructuralExcludedPath(p) && !isSecretOrCredentialPath(p) && !isAcceptancePath(p));
     const relevant = baseRef ? [...new Set([...changed, ...untracked])] : paths;
     context = `\n## Baseline revision\n${baseRef || 'Non-git or working tree root'}\n## Changed source paths (${relevant.length} files)\n${relevant.sort().join('\n')}\n## Available product paths (${paths.length} files)\nQuery full path catalogue on demand via inspect_product with [{path:'', kind:'source', offset:0}].\nUse inspect_product with batch requests: [{path, kind:'diff'|'source', offset:0}]. When nextOffset is not null, follow continuations to inspect the complete content before reaching your verdict.`;
+  }
+  if (sessionContext) {
+    context += `\n\n${sessionContext}`;
   }
   const exerciseInstruction = productCommand
     ? `Use exercise_product with {offset:0} to run the operator-authorized consumer command once: ${JSON.stringify(productCommand)}. Read its bounded product-output pages by calling exercise_product with {offset:nextOffset} until nextOffset is null; continuations never rerun the command. Concatenate page text in byte-offset order to recover the complete JSON containing cwd, exitCode, stdout and stderr; contentHash binds all output bytes to the native execution event. Follow product-output pages, not artifact URIs. Incomplete or failed execution evidence is not PASS.`
@@ -298,7 +302,7 @@ function loadRun(root, sessionDir, changeId) {
   return { directory, run };
 }
 function reviewIdentity(options, previous) {
-  const { root, changeId, role, productCommand = null, ompRunner, dryRun, redo, resumeSessionDir } = options;
+  const { root, changeId, role, productCommand = null, ompRunner, dryRun, redo, resumeSessionDir, sessionLog = null } = options;
   const dir = changeDirectory(root, changeId), data = loadReviewEvidence(dir);
   if (!data && existsSync(join(dir, EVIDENCE_FILE))) throw new Error('Malformed review evidence: hold for operator reconciliation');
   const evidence = data || { version: 2, changeId, reviewer: null, stageB: null, oracles: [], history: [] };
@@ -311,16 +315,36 @@ function reviewIdentity(options, previous) {
   const source = sourceDigest(root), tests = testFilesHash(root);
   if (role === 'oracle' && (!evidence.stageB || evidence.stageB.sourceDigestAfter !== source || !evidence.stageB.executedAt)) errors.push('earlier reviewer record is stale or completed Stage-B outcome required');
   if (role === 'reviewer' && evidence.reviewer && !redo && !resumeSessionDir) errors.push('Existing review cycle requires intentional reviewer --redo');
-  const prompt = buildPrompt(root, changeId, role, baseRef, productCommand);
-  const provenance = { role, sourceDigest: source, manifestHash: computeManifestHash(root, changeId), rolePromptHash: computeRolePromptHash(root, role), testFilesHash: tests, baseRef: baseRef || null, requestedModel: options.model || null, promptHash: computeEventProjectionHash(prompt), productCommandHash: computeEventProjectionHash(productCommand) };
-  return { dir, data: evidence, errors, prompt, provenance };
+  const sessionIntent = readSessionIntent(root, sessionLog);
+  const prompt = buildPrompt(root, changeId, role, baseRef, productCommand, sessionIntent.contextText);
+  const provenance = {
+    role, sourceDigest: source, manifestHash: computeManifestHash(root, changeId),
+    rolePromptHash: computeRolePromptHash(root, role), testFilesHash: tests, baseRef: baseRef || null,
+    requestedModel: options.model || null, promptHash: computeEventProjectionHash(prompt),
+    productCommandHash: computeEventProjectionHash(productCommand),
+    ...(sessionIntent.provided ? {
+      sessionLog: sessionIntent.sessionLog,
+      sessionEvidenceHash: sessionIntent.sessionEvidenceHash,
+    } : {}),
+  };
+  return { dir, data: evidence, errors, prompt, provenance, sessionIntent };
 }
 function projectRecord(text, provenance, role) {
   const retained = nativeEvents(text), parsed = projectNative(retained, role);
   const requestedModel = provenance.requestedModel || `${parsed.provider}/${parsed.model}`;
   if (requestedModel !== `${parsed.provider}/${parsed.model}`) throw new Error(`effective model mismatch: requested '${requestedModel}', got '${parsed.provider}/${parsed.model}'`);
   if (computeEventProjectionHash(parsed.context) !== computeEventProjectionHash(provenance)) throw new Error('Native review context differs from dispatched request');
-  const nativeProjection = { role, ...parsed, requestedModel, sourceDigest: provenance.sourceDigest, manifestHash: provenance.manifestHash, rolePromptHash: provenance.rolePromptHash, testFilesHash: provenance.testFilesHash, baseRef: provenance.baseRef, exitCode: 0 };
+  const context = parsed.context || {};
+  const nativeProjection = {
+    role, ...parsed, requestedModel, sourceDigest: provenance.sourceDigest,
+    manifestHash: provenance.manifestHash, rolePromptHash: provenance.rolePromptHash,
+    testFilesHash: provenance.testFilesHash, baseRef: provenance.baseRef,
+    exitCode: 0,
+  };
+  if (context.sessionLog !== undefined && context.sessionLog !== null) {
+    nativeProjection.sessionLog = context.sessionLog;
+    nativeProjection.sessionEvidenceHash = context.sessionEvidenceHash ?? null;
+  }
   return { ...nativeProjection, nativeProjection, nativeEvents: retained, nativeEventsHash: computeEventProjectionHash(retained), eventProjectionHash: computeEventProjectionHash(nativeProjection) };
 }
 /** Controlled-HTTP projection lives in review/http-evidence.mjs (strong re-projection). */
@@ -412,7 +436,7 @@ function resumeRun(root, pending, identity, role) {
   const { directory, run } = pending;
   if (run.status === 'published') throw new Error('duplicate session: retained run already published');
   if (run.status !== 'completed' || run.exitCode !== 0 || typeof run.recordHash !== 'string') throw new Error('Cannot resume running, failed or incomplete native execution');
-  if (computeEventProjectionHash(run.provenance) !== computeEventProjectionHash(identity.provenance)) throw new Error('Retained execution contract/context mismatch: source/tests/manifest/role/model/prompt/command changed');
+  if (computeEventProjectionHash(run.provenance) !== computeEventProjectionHash(identity.provenance)) throw new Error('Retained execution contract/context mismatch: source/tests/manifest/role/model/prompt/command/session changed');
   const path = statePath(root, join(directory, 'native.jsonl'));
   const text = readBounded(path, 32 * 1024 * 1024);
   if (createHash('sha256').update(text).digest('hex') !== run.transcriptHash) throw new Error('Retained transcript hash/integrity mismatch');
@@ -452,6 +476,11 @@ export function runReviewRecord(options) {
   }
   if (role === 'oracle' && !ompRunner && !productCommand) throw new Error('Oracle requires --product-command JSON argv to exercise product');
   if (resumeSessionDir !== null && (typeof resumeSessionDir !== 'string' || !resumeSessionDir || redo)) throw new Error('Explicit resume-session directory required; resume is not --redo');
+  const rawSessionLog = options.sessionLog ?? options['session-log'] ?? null;
+  if (rawSessionLog !== null && (typeof rawSessionLog !== 'string' || !rawSessionLog.trim())) {
+    throw new Error('sessionLog must be a project-relative path string');
+  }
+  const sessionLog = rawSessionLog ? rawSessionLog.trim() : null;
   // Resuming already-paid work reuses the original captured contract and needs no key.
   // Spending authority is validated for every dispatch path. A dry run READS the policy
   // and the existing ledger read-only so the operator sees the real reserve, route and
@@ -468,7 +497,7 @@ export function runReviewRecord(options) {
       if (!resumeSessionDir && typeof process.env[credentialEnv] !== 'string') throw new Error(`${credentialEnv} is required at the dispatch boundary; no credential means no dispatch`);
     }
   }
-  const normalized = { ...options, root, productCommand, resumeSessionDir, httpExecutor, policy };
+  const normalized = { ...options, root, productCommand, resumeSessionDir, httpExecutor, policy, sessionLog };
   if (dryRun) {
     const pending = resumeSessionDir ? loadRun(root, resumeSessionDir, changeId) : null;
     const identity = reviewIdentity(normalized, pending?.run);
@@ -609,10 +638,27 @@ function validateRecord(record, role, current, errors, root, text = null) {
     if (!record || record.role !== role || record.exitCode !== 0) throw new Error('Missing or failed role execution');
     if (!record.nativeProjection || record.eventProjectionHash !== computeEventProjectionHash(record.nativeProjection) || record.nativeEventsHash !== computeEventProjectionHash(record.nativeEvents)) throw new Error('Native projection/events integrity mismatch');
     const parsed = projectNative(record.nativeEvents, role);
-    const expected = { role, ...parsed, requestedModel: record.requestedModel, sourceDigest: record.sourceDigest, manifestHash: record.manifestHash, rolePromptHash: record.rolePromptHash, testFilesHash: record.testFilesHash, baseRef: record.baseRef, exitCode: record.exitCode };
-    const context = parsed.context;
+    const context = parsed.context || {};
     for (const key of ['role', 'sourceDigest', 'manifestHash', 'rolePromptHash', 'testFilesHash', 'baseRef']) if (record[key] !== context[key]) throw new Error(`Native context ${key} mismatch`);
-    if (context.requestedModel !== null && context.requestedModel !== record.requestedModel) throw new Error('Native requested model mismatch');
+
+    if (context.sessionLog === undefined && record.sessionLog !== undefined) {
+      throw new Error('Outer sessionLog present when native context lacks it');
+    }
+    if (context.sessionEvidenceHash === undefined && record.sessionEvidenceHash !== undefined) {
+      throw new Error('Outer sessionEvidenceHash present when native context lacks it');
+    }
+
+    const expected = {
+      role, ...parsed, requestedModel: record.requestedModel, sourceDigest: record.sourceDigest,
+      manifestHash: record.manifestHash, rolePromptHash: record.rolePromptHash,
+      testFilesHash: record.testFilesHash, baseRef: record.baseRef, exitCode: record.exitCode,
+    };
+    if (context.sessionLog !== undefined && context.sessionLog !== null) {
+      if (record.sessionLog !== context.sessionLog) throw new Error('Native context sessionLog mismatch');
+      if (record.sessionEvidenceHash !== context.sessionEvidenceHash) throw new Error('Native context sessionEvidenceHash mismatch');
+      expected.sessionLog = context.sessionLog;
+      expected.sessionEvidenceHash = context.sessionEvidenceHash ?? null;
+    }
     if (computeEventProjectionHash(expected) !== record.eventProjectionHash) throw new Error('Native re-projection mismatch');
     for (const key of Object.keys(expected)) if (JSON.stringify(record[key]) !== JSON.stringify(expected[key])) throw new Error(`Outer acceptance field ${key} differs from native projection`);
     if (record.requestedModel !== `${parsed.provider}/${parsed.model}`) throw new Error('effective model mismatch');
@@ -663,24 +709,11 @@ export function validateReviewEvidence({ root = '.', changeId, tier, baseRef = n
   try {
     const dir = changeDirectory(root, changeId), data = loadReviewEvidence(dir);
     if (!data) {
-      // A change accepted BEFORE review-evidence.json existed cannot carry one, and no
-      // rewrites can retroactively produce a native execution record. Retire it
-      // explicitly instead of leaving the push gate permanently red: the marker file
-      // states the exemption so it is visible, not silent.
       const marker = join(dir, LEGACY_MARKER);
       if (existsSync(marker)) {
-        // Existence alone made this a one-touch bypass: a zero-byte file disabled the
-        // review gate for any change. The whole point of the marker is that it STATES a
-        // reason a human can audit, so an empty or placeholder marker is not evidence.
-        let reason = '';
-        try { reason = readFileSync(marker, "utf8").trim(); } catch { reason = ''; }
-        const words = reason.split(/\s+/).filter(Boolean);
-        if (words.length < 5) {
-          return { ok: false, errors: [`${LEGACY_MARKER} exists but states no reason (${words.length} word(s)); write why native review evidence cannot be produced for this change (it predates the mechanism, or this environment has no provider credentials) and what was verified instead`] };
-        }
-        return { ok: true, errors: [], legacy: true };
+        return { ok: false, errors: [`${LEGACY_MARKER} cannot exempt missing review execution evidence; native review evidence is required`] };
       }
-      return { ok: false, errors: [`missing review execution evidence (static ACCEPT markdown alone is not accepted); if this change predates the mechanism, add ${LEGACY_MARKER} with the reason`] };
+      return { ok: false, errors: ['missing review execution evidence (static ACCEPT markdown alone is not accepted)'] };
     }
     if (data.version !== 2 || data.changeId !== changeId) errors.push('Invalid evidence schema or changeId');
     const current = { manifestHash: computeManifestHash(root, changeId), reviewerPromptHash: computeRolePromptHash(root, 'reviewer'), oraclePromptHash: computeRolePromptHash(root, 'oracle'), source: sourceDigest(root), tests: testFilesHash(root), model: null };

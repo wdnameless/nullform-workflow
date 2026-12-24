@@ -94,6 +94,10 @@ export function reprojectHttpExecution({ envelope, provenance, role, executorBra
     const parent = key === 'role' ? role : key === 'model' ? provenance?.requestedModel ?? provenance?.model ?? null : provenance?.[key];
     if (JSON.stringify(original[key] ?? null) !== JSON.stringify(parent ?? null)) throw new Error(`Controlled execution original ${key} differs from the dispatched contract`);
   }
+  if (original.sessionLog !== undefined || provenance?.sessionLog !== undefined) {
+    if (JSON.stringify(original.sessionLog ?? null) !== JSON.stringify(provenance?.sessionLog ?? null)) throw new Error('Controlled execution original sessionLog differs from the dispatched contract');
+    if (JSON.stringify(original.sessionEvidenceHash ?? null) !== JSON.stringify(provenance?.sessionEvidenceHash ?? null)) throw new Error('Controlled execution original sessionEvidenceHash differs from the dispatched contract');
+  }
   // A JS-injected seam can never claim the direct-provider class, whatever it reports.
   const evidenceClass = executorBranded ? original.evidenceClass : 'transport-fixture';
   if (!EVIDENCE_CLASSES.includes(evidenceClass)) throw new Error(`Unknown evidence class '${evidenceClass}'`);
@@ -181,10 +185,18 @@ export function projectHttpRecord({ text, provenance, role, executorBranded, roo
   const nativeProjection = { role, provider: String(provenance.requestedModel || '').includes('/') ? String(provenance.requestedModel).slice(0, String(provenance.requestedModel).indexOf('/')) : PINNED_PROVIDER, model: envelope.model, requestedModel: provenance.requestedModel,
     sourceDigest: provenance.sourceDigest, manifestHash: provenance.manifestHash, rolePromptHash: provenance.rolePromptHash,
     testFilesHash: provenance.testFilesHash, baseRef: provenance.baseRef, exitCode: 0 };
+  if (parts.originalProvenance?.sessionLog !== undefined && parts.originalProvenance?.sessionLog !== null) {
+    nativeProjection.sessionLog = parts.originalProvenance.sessionLog;
+    nativeProjection.sessionEvidenceHash = parts.originalProvenance.sessionEvidenceHash ?? null;
+  }
   const context = { role, executor: EXECUTOR, evidenceClass: parts.evidenceClass, executionId: parts.executionId, endpoint,
     provenanceHash: parts.provenanceHash, sourceDigest: provenance.sourceDigest, manifestHash: provenance.manifestHash,
     rolePromptHash: provenance.rolePromptHash, testFilesHash: provenance.testFilesHash, baseRef: provenance.baseRef,
     requestedModel: provenance.requestedModel, promptHash: provenance.promptHash, productCommandHash: provenance.productCommandHash };
+  if (parts.originalProvenance?.sessionLog !== undefined && parts.originalProvenance?.sessionLog !== null) {
+    context.sessionLog = parts.originalProvenance.sessionLog;
+    context.sessionEvidenceHash = parts.originalProvenance.sessionEvidenceHash ?? null;
+  }
   return { ...nativeProjection, executor: EXECUTOR, context, executionId: parts.executionId, evidenceClass: parts.evidenceClass,
     provenanceHash: parts.provenanceHash, providerResponses: parts.providerResponses, events: parts.events,
     report: parts.report, stopReason: parts.stopReason, usage: parts.usage, startedAt: parts.startedAt, completedAt: parts.completedAt,
@@ -204,6 +216,16 @@ export function validateHttpRecord({ record, role, current, errors, root, text }
     if (typeof record.executionId !== 'string' || !record.executionId) throw new Error('Missing engine executionId');
     const envelope = parseEnvelope(text);
     const parts = reprojectHttpExecution({ envelope, provenance: { ...record, requestedModel: record.requestedModel, promptHash: record.context?.promptHash ?? record.promptHash ?? null, productCommandHash: record.context?.productCommandHash ?? record.productCommandHash ?? null }, role, executorBranded: record.evidenceClass === 'provider-direct', root });
+    const provSessionLog = parts.originalProvenance?.sessionLog;
+    const provSessionHash = parts.originalProvenance?.sessionEvidenceHash;
+    if (provSessionLog !== undefined && provSessionLog !== null) {
+      if (record.sessionLog !== provSessionLog) throw new Error('Controlled sessionLog mismatch');
+      if (record.sessionEvidenceHash !== provSessionHash) throw new Error('Controlled sessionEvidenceHash mismatch');
+    } else if (record.sessionLog !== undefined && record.sessionLog !== null) {
+      throw new Error('Outer sessionLog present when controlled execution lacks it');
+    } else if (record.sessionEvidenceHash !== undefined && record.sessionEvidenceHash !== null) {
+      throw new Error('Outer sessionEvidenceHash present when controlled execution lacks it');
+    }
     for (const key of ['executionId', 'evidenceClass', 'provenanceHash', 'report', 'stopReason', 'startedAt', 'completedAt']) {
       if (JSON.stringify(record[key]) !== JSON.stringify(parts[key])) throw new Error(`Controlled record ${key} differs from its re-projected execution`);
     }

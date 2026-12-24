@@ -1,15 +1,5 @@
-/**
- * tools/review/hot-path.mjs — which changed files force a performance measurement.
- *
- * A review cannot demand a benchmark for a comment fix, and cannot wave through a
- * latency change to the live dashboard. The predicate names the runtime surfaces this
- * repo actually serves: the dashboard server family, HTTP handling, and the collectors
- * that feed it. Everything else stays outside the perf rule.
- */
-
-/** Paths whose runtime behavior is observable by a user waiting on the dashboard. */
 const HOT_PATH_PATTERNS = [
-  /(^|\/)dashboard[^/]*\.mjs$/i,
+  /(^|\/)workflow\/floorplan\.mjs$/i,
   /(^|\/)[^/]*http[^/]*\.mjs$/i,
   /(^|\/)[^/]*collectors?[^/]*\.mjs$/i,
 ];
@@ -18,7 +8,6 @@ const HOT_PATH_PATTERNS = [
 const INERT_EXTENSIONS = /\.(md|markdown|txt|json|ya?ml)$/i;
 
 /**
- * True when a changed file can change what a dashboard user waits on.
  * Documentation, fixtures, and test files are excluded — including tests named
  * after a hot module, because a test file is not the served surface.
  */

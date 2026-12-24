@@ -10,7 +10,40 @@ metadata:
 
 # Universal Nullform Workflow
 
-Autonomous software delivery process: interactive Briefing, test-driven Build waves, and evidence-verified Review.
+Autonomous software delivery process: interactive intake/briefing, test-driven build, engineering quality standards, evidence-verified review, and explicit human acceptance.
+
+## 0. Toggle On/Off & Configuration
+
+Use slash commands directly in chat or run the CLI:
+
+- **Turn OFF**: `/nullform workflow off` (or `--project` for current repo only)
+  ```bash
+  nullform workflow off [--global|--project]
+  ```
+  Disables the workflow immediately (global toggle switches installed harness instructions to a 3-line dormant stub). Work directly without factory gates until re-enabled.
+- **Turn ON**: `/nullform workflow on`
+  ```bash
+  nullform workflow on [--global|--project]
+  ```
+  Re-enables the workflow and restores the active harness instructions.
+- **Inspect or edit JSON config**: `/nullform config`
+  ```bash
+  nullform config show
+  nullform config init [--project|--global]
+  nullform config set coding.commentsPolicy why-only --project
+  nullform config validate
+  ```
+  Full schema and agent configuration rules live in `core/CONFIG.md` (defaults: `templates/nullform.config.json`, user config: `~/.nullform/config.json`, project override: `.nullform.json`). Never modify config unasked; warn before weakening safety or verification flags.
+
+## Core Engineering Standards
+
+Active by default (customizable in JSON config):
+
+- **No code comments by default (`coding.commentsPolicy: "none"`):** Do not write comments in code unless legally required, tool pragma, explicitly requested, or enabled in config (`"why-only"` / `"standard"`). Never leave commented-out code.
+- **Constructive critique & quality elevation:** Challenge weak, brittle, or risky proposals before editing; propose cleaner standard alternatives and raise vague requests to explicit engineering standards (contracts, failure modes, security boundaries).
+- **Impossibility & feasibility gate:** Stop and warn plainly upfront if a requirement is impossible, contradictory, platform-blocked, or lacks verifiable prerequisites — never fake completion or ship silent stubs.
+
+---
 
 ## 1. Quick Installation
 
@@ -25,7 +58,14 @@ For direct repository URL usage:
 npx skills add https://github.com/wdnameless/nullform-workflow --skill nullform
 ```
 
-Once installed, verify the registry health with our diagnostic tool:
+Note: skill-only installation gives your agent the workflow protocol without installing the `nullform` CLI binary. For executable gates, `/nullform workflow on|off` adapter toggling, JSON config CLI, and Floorplan, install the full CLI harness:
+```bash
+npm install -g --ignore-scripts nullform-workflow
+nullform init
+nullform doctor
+```
+
+Once installed in a repository checkout, verify skill registry health:
 ```bash
 node tools/skills-doctor.mjs
 ```
@@ -41,7 +81,7 @@ Nullform evolves with regular protocol and tooling updates. Compare your locally
 2. **Check remote version**:
    Inspect the canonical upstream `VERSION` or release tag:
    ```bash
-   curl -s https://raw.githubusercontent.com/wdnameless/nullform-workflow/main/VERSION
+   curl -s https://raw.githubusercontent.com/wdnameless/nullform-workflow/master/VERSION
    ```
 3. **Update when stale**:
    When your installed version is behind the repository `VERSION`, update the skill directly:
@@ -60,21 +100,24 @@ Nullform evolves with regular protocol and tooling updates. Compare your locally
 
 ---
 
-## 3. Process Lifecycle: Briefing → Build → Review
+## 3. Process Lifecycle: Factory (Default) & Strict T0–T3 (Opt-In)
 
-The workflow coordinates human-agent and multi-agent engineering across three structured phases:
+For everyday implementation, debugging, and refactoring with the full CLI installed, follow `core/FACTORY.md`:
+`Intake (critique + grouped questions) → Plan → Implement & Self-Review + Executable Checks → Acceptance Card → Human Decision → Verified Lesson`.
+
+When strict governance (`mode: "strict"` or explicit T0–T3 request) is active, the workflow coordinates human-agent and multi-agent engineering across three structured phases:
 
 ```
 [Briefing] ──▶ [Build] ──▶ [Review]
      │             │            │
      ▼             ▼            ▼
 Manifest (R##)  Wave Slices   Quality Gates &
-Doctor Preflight TDD & Dash    Blind Acceptance
+Doctor Preflight TDD & Scope   Blind Acceptance
 ```
 
 Detailed phase guides are available in the dedicated references:
 - **Phase 1: Briefing** (`phases/briefing.md`) — Context, operator interviews, pre-flight diagnostics, and requirement atomization.
-- **Phase 2: Build** (`phases/build.md`) — Lane initialization, wave execution, TDD loop, size calibration, and dashboard.
+- **Phase 2: Build** (`phases/build.md`) — Lane initialization, wave execution, TDD loop and size calibration.
 - **Phase 3: Review** (`phases/review.md`) — Stage-B simplification, automated quality gates, blind oracle acceptance, and task closure.
 
 ---
@@ -119,11 +162,7 @@ See `phases/build.md` for the complete guide.
    - Slices target a calibrated budget of ~3,000 lines per ticket.
    - Independent slices run in parallel; T3 uses isolated worktrees.
 
-3. **Live Orchestration Dashboard**:
-   ```bash
-   node tools/dashboard.mjs
-   ```
-   Tracks run progress, wave completion, time active/wait, and token budgets.
+3. Use native progress tracking. When the full CLI is installed, follow `core/FACTORY.md` for intake, review, human approval and project learning.
 
 4. **Test-Driven Feedback Loop (TDD)**:
    - Noise-reduction lens keeps test cycles fast:
@@ -177,10 +216,13 @@ See `phases/review.md` for the complete guide.
 
 | Command | Purpose |
 |---|---|
+| `nullform workflow on\|off` | Enable or disable Nullform Workflow globally or per project |
+| `nullform config show\|init\|set\|validate` | Inspect and configure JSON workflow settings |
+| `nullform factory stats` | View local verified delivery and defect-catch metrics |
 | `node tools/doctor-lite.mjs` | Fast (<2s) environment and harness diagnostic pre-flight |
 | `node tools/workflow.mjs brief --rounds 3` | Interactive CLI briefing to generate requirements manifest |
-| `node tools/workflow.mjs start --tier T2 --task "..."` | Initialize workflow task with governance tier |
-| `node tools/dashboard.mjs` | Launch local live dashboard (waves, status, metrics) |
+| `node tools/workflow.mjs start --tier T2 --task "..."` | Initialize strict workflow task with governance tier |
+| `nullform floorplan scan` | Scan a project for its architecture board after setup |
 | `node tools/workflow.mjs check` | Verify task artifacts conformance |
 | `node tools/workflow.mjs check-ci --quality` | Run code-size, debt-ledger, logs-hygiene, and orphan gates |
 | `node tools/workflow.mjs close` | Seal task artifacts, record metrics, and clean state |

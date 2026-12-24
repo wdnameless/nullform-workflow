@@ -107,7 +107,7 @@ export function testTierGate(harnessRoot, strict = true) {
   }
   const tmp = mkdtempSync(join(tmpdir(), "wf-"));
   try {
-    const env = { ...process.env, NF_NO_DASHBOARD: "1" };
+    const env = process.env;
     const s0 = runProc(process.execPath, [wf, "start", "--tier", "T0", "--task", "probe", "--root", tmp], { env });
     if (s0.status !== 0) throw new Error(`start T0 failed, got exit ${s0.status}`);
     const t0 = runProc(process.execPath, [wf, "check", "--root", tmp], { env });

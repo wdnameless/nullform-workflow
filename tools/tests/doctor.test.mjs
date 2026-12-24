@@ -959,7 +959,7 @@ test("agents-drift: лишние файлы без встроенного ана
     const check = checkOf(result, "agents-drift");
 
     assert.equal(check.status, "pass");
-    assert.match(check.detail, /форков: 7/);
+    assert.match(check.detail, /форков: 6/);
     assert.match(check.detail, /designer\.md/);
     assert.equal(result.ok, true);
   } finally {

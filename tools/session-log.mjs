@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
  * tools/session-log.mjs — единое чтение JSONL-журналов (events/metrics/sessions).
- * Заменяет 4+ дублирующихся цикла (dashboard, measure-session, cache-doctor-стиль).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

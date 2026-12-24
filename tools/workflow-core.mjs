@@ -115,22 +115,6 @@ export function assertWorkflowDirOwned(root) {
   if (st.isSymbolicLink()) throw new Error(`workflow: refusing symlinked state dir: ${dir}`);
 }
 
-export function refreshSnapshot(root) {
-  if (process.env.NF_NO_DASHBOARD === "1") return;
-  // Both names were guesses that never existed: `collectDashboardState` and the
-  // re-exported `writeSnapshot` are undefined on dashboard.mjs, so the `?:` guard silently
-  // made this a no-op and the on-disk dashboard snapshot never refreshed. Use the real
-  // pair and report a failure instead of swallowing it.
-  import("./dashboard.mjs").then((dash) => {
-    try {
-      const data = dash.collectDashboardData(root);
-      if (data) {
-        import("./dashboard-routes.mjs").then((routes) => routes.writeSnapshot(root, data)).catch(() => {});
-      }
-    } catch {}
-  }).catch(() => {});
-}
-
 export function save(root, st) {
   try {
     if (st && typeof st === "object") {
@@ -145,7 +129,6 @@ export function save(root, st) {
   assertWorkflowDirOwned(root);
   writeFileSync(tmp, JSON.stringify(st, null, 2));
   renameSync(tmp, target);
-  refreshSnapshot(root);
 }
 
 export function appendMetric(root, record) {

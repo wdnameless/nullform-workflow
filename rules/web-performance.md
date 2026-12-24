@@ -6,8 +6,7 @@ description: "On-demand web performance checklist: loading states, image formats
 
 > On-demand rule. Adopted from YouTube Shorts `XeCssI7RSb0` (2026-11-06).
 > Read before performance work on a browser UI, HTTP endpoint, or report page.
-> Not every rule applies to every target: this repo's dashboard is local with no
-> CDN, database, or third-party services, so those rows are marked n/a below.
+> Apply only checks relevant to the target.
 
 ## 1. Loading experience
 
@@ -63,7 +62,7 @@ description: "On-demand web performance checklist: loading states, image formats
 
 | Rule | Status here |
 |---|---|
-| Compression, cache headers, ETag, render scope, parallel collectors, debounce, virtualization, skeletons | applicable to the local dashboard |
+| Render scope, debounce, virtualization | assess for interactive views |
 | CDN, Redis, database indexes, pooling, N+1, queues, SSR/SSG, RUM, multi-instance | not applicable — no CDN, database, or shared cache in this repo |
 
 Never turn these rows into a blocking gate by themselves. A performance rule

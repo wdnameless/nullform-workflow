@@ -18,9 +18,6 @@
     "rel": "agent/agents/designer.md"
   },
   {
-    "rel": "agent/agents/explorer.md"
-  },
-  {
     "rel": "agent/agents/fixer.md"
   },
   {
@@ -34,9 +31,6 @@
   },
   {
     "rel": "agent/agents/reviewer.md"
-  },
-  {
-    "rel": "agent/agents/sonic.md"
   },
   {
     "rel": "agent/extensions/nullform-delete-guard.ts"
@@ -62,6 +56,12 @@
   },
   {
     "rel": "bin/nullform.mjs"
+  },
+  {
+    "rel": "core/CONFIG.md"
+  },
+  {
+    "rel": "core/FACTORY.md"
   },
   {
     "rel": "core/PORTABLE.md"
@@ -110,13 +110,19 @@
     "rel": "templates/design/examples/good/README.md"
   },
   {
+    "rel": "templates/nullform.config.json"
+  },
+  {
+    "rel": "templates/nullform.config.schema.json"
+  },
+  {
     "rel": "templates/paseo.json"
   },
   {
     "rel": "templates/workflow/cache-policy.example.json"
   },
   {
-    "rel": "tools/arch-drill.mjs"
+    "rel": "tools/audit-profile.mjs"
   },
   {
     "rel": "tools/audit.ps1"
@@ -128,6 +134,9 @@
     "rel": "tools/auto-review.mjs"
   },
   {
+    "rel": "tools/bench-analytics.mjs"
+  },
+  {
     "rel": "tools/bench-budget.mjs"
   },
   {
@@ -135,6 +144,9 @@
   },
   {
     "rel": "tools/bench-session-runner.ts"
+  },
+  {
+    "rel": "tools/bench-smoke.mjs"
   },
   {
     "rel": "tools/benchmark.mjs"
@@ -164,37 +176,46 @@
     "rel": "tools/codemap.mjs"
   },
   {
+    "rel": "tools/changed-scope.mjs"
+  },
+  {
+    "rel": "tools/context-diet.mjs"
+  },
+  {
     "rel": "tools/context-inbox.mjs"
   },
   {
-    "rel": "tools/dashboard-arch-client.mjs"
+    "rel": "tools/daily-clients-bench.mjs"
   },
   {
-    "rel": "tools/dashboard-collectors.mjs"
+    "rel": "tools/daily-clients-core.mjs"
   },
   {
-    "rel": "tools/dashboard-needed.mjs"
+    "rel": "tools/daily-clients-mcp.mjs"
   },
   {
-    "rel": "tools/dashboard-routes.mjs"
+    "rel": "tools/coverage-changed.mjs"
   },
   {
-    "rel": "tools/dashboard-shell-client.mjs"
+    "rel": "tools/daily-mcp-embed-preload.mjs"
   },
   {
-    "rel": "tools/dashboard-sketch.mjs"
+    "rel": "tools/daily-mcp-hindsight-proxy.mjs"
   },
   {
-    "rel": "tools/dashboard-ui.mjs"
-  },
-  {
-    "rel": "tools/dashboard.mjs"
+    "rel": "tools/daily-roles.mjs"
   },
   {
     "rel": "tools/debt-ledger.mjs"
   },
   {
+    "rel": "tools/doctor-checks.mjs"
+  },
+  {
     "rel": "tools/doctor-lite.mjs"
+  },
+  {
+    "rel": "tools/doctor-shared.mjs"
   },
   {
     "rel": "tools/doctor.mjs"
@@ -218,7 +239,13 @@
     "rel": "tools/hud-status.mjs"
   },
   {
+    "rel": "tools/install-detect.mjs"
+  },
+  {
     "rel": "tools/install-harness.mjs"
+  },
+  {
+    "rel": "tools/install-store.mjs"
   },
   {
     "rel": "tools/installation/adapters.mjs"
@@ -234,6 +261,9 @@
   },
   {
     "rel": "tools/installation/journal.mjs"
+  },
+  {
+    "rel": "tools/installation/omp-runtime.mjs"
   },
   {
     "rel": "tools/installation/profiles.mjs"
@@ -266,7 +296,16 @@
     "rel": "tools/memory-cadence.mjs"
   },
   {
+    "rel": "tools/mutation-changed.mjs"
+  },
+  {
     "rel": "tools/mutation-test.mjs"
+  },
+  {
+    "rel": "tools/model-router.mjs"
+  },
+  {
+    "rel": "tools/omp-automatic.mjs"
   },
   {
     "rel": "tools/oracle-model.mjs"
@@ -285,6 +324,9 @@
   },
   {
     "rel": "tools/quality.mjs"
+  },
+  {
+    "rel": "tools/quality/engine.mjs"
   },
   {
     "rel": "tools/quality/parsers.mjs"
@@ -338,6 +380,9 @@
     "rel": "tools/review/redact.mjs"
   },
   {
+    "rel": "tools/review/session-intent.mjs"
+  },
+  {
     "rel": "tools/run-skill-benefit-eval.mjs"
   },
   {
@@ -357,6 +402,9 @@
   },
   {
     "rel": "tools/skill-audit.mjs"
+  },
+  {
+    "rel": "tools/skill-security.mjs"
   },
   {
     "rel": "tools/skills-doctor.mjs"
@@ -392,7 +440,19 @@
     "rel": "tools/tripwire.mjs"
   },
   {
+    "rel": "tools/ua-graph.mjs"
+  },
+  {
+    "rel": "tools/ua-viewer.mjs"
+  },
+  {
     "rel": "tools/usage-audit.mjs"
+  },
+  {
+    "rel": "tools/verify-profile.mjs"
+  },
+  {
+    "rel": "tools/verify-shared.mjs"
   },
   {
     "rel": "tools/verify.mjs"
@@ -410,10 +470,61 @@
     "rel": "tools/workflow.mjs"
   },
   {
+    "rel": "tools/workflow/adaptive-extension.js"
+  },
+  {
     "rel": "tools/workflow/artifact.mjs"
   },
   {
+    "rel": "tools/workflow/auto-check.mjs"
+  },
+  {
+    "rel": "tools/workflow/automatic-checks.mjs"
+  },
+  {
     "rel": "tools/workflow/claims.mjs"
+  },
+  {
+    "rel": "tools/workflow/compare.mjs"
+  },
+  {
+    "rel": "tools/workflow/config.mjs"
+  },
+  {
+    "rel": "tools/workflow/factory.mjs"
+  },
+  {
+    "rel": "tools/workflow/floorplan.mjs"
+  },
+  {
+    "rel": "tools/workflow/improve.mjs"
+  },
+  {
+    "rel": "tools/workflow/operations.mjs"
+  },
+  {
+    "rel": "tools/workflow/outcome-history.mjs"
+  },
+  {
+    "rel": "tools/workflow/outcomes.mjs"
+  },
+  {
+    "rel": "tools/workflow/overhead.mjs"
+  },
+  {
+    "rel": "tools/workflow/remember.mjs"
+  },
+  {
+    "rel": "tools/workflow/route.mjs"
+  },
+  {
+    "rel": "tools/workflow/runtime.mjs"
+  },
+  {
+    "rel": "tools/workflow/toggle.mjs"
+  },
+  {
+    "rel": "tools/workflow/working-context.mjs"
   },
   {
     "rel": "tools/workflow/workspaces.mjs"

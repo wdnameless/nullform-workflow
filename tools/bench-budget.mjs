@@ -13,9 +13,7 @@ export const ROLE_TO_CATEGORY = Object.freeze({
   orchestrator: "strict",
   fixer: "builder",
   designer: "builder",
-  explorer: "scout",
   scout: "scout",
-  sonic: "scout",
   librarian: "scout",
 });
 

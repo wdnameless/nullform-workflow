@@ -697,3 +697,111 @@ test('validateOracleArtifact normalizes root-relative paths and cmdCheckCi avoid
     assert.equal(cmdCheckCi(f.root, { tier: 'T2', change: 'rel-oracle' }), 0);
   } finally { f.cleanup(); }
 });
+
+test('R02: cmdCheckCi fails when legacy-acceptance.md is present without review-evidence or oracle artifacts', () => {
+  const f = fixture();
+  try {
+    const changeDir = join(f.root, 'openspec', 'changes', 'legacy-ci');
+    mkdirSync(join(changeDir, 'specs'), { recursive: true });
+    writeFileSync(join(changeDir, 'manifest.md'), '| R01 | User needs product result |\n');
+    writeFileSync(join(changeDir, 'proposal.md'), '# Proposal\n');
+    writeFileSync(join(changeDir, 'tasks.md'), '# Tasks\n- task 1\n');
+    writeFileSync(join(changeDir, 'specs', 'spec.md'), '# Spec\n');
+    writeFileSync(join(changeDir, 'interfaces.md'), '# Interfaces\n');
+    writeFileSync(join(changeDir, 'legacy-acceptance.md'), 'Historical acceptance note with more than five words explaining legacy.\n');
+
+    const code = cmdCheckCi(f.root, { tier: 'T2', change: 'legacy-ci' });
+    assert.equal(code, 1);
+  } finally { f.cleanup(); }
+});
+
+test('R04/R05: resume strictly binds session-log identity and refuses omitted or altered session evidence', () => {
+  const f = fixture();
+  try {
+    const logPath = '.workflow/session.jsonl';
+    mkdirSync(join(f.root, '.workflow'), { recursive: true });
+    writeFileSync(join(f.root, logPath), JSON.stringify({ type: 'toolCall', name: 'read', arguments: { path: 'product.cjs' } }) + '\n');
+
+    let retainedSessionDir = null;
+    const failingPublicationRunner = args => {
+      retainedSessionDir = args.sessionDir;
+      const res = nativeRunner()(args);
+      mkdirSync(join(f.changeDir, 'review-evidence.json'), { recursive: true });
+      return res;
+    };
+
+    assert.throws(
+      () => runReviewRecord({ root: f.root, changeId: f.changeId, role: 'reviewer', sessionLog: logPath, ompRunner: failingPublicationRunner })
+    );
+    assert.ok(retainedSessionDir, 'Retained session dir must be created');
+
+    rmSync(join(f.changeDir, 'review-evidence.json'), { recursive: true, force: true });
+
+    assert.throws(
+      () => runReviewRecord({ root: f.root, changeId: f.changeId, role: 'reviewer', resumeSessionDir: retainedSessionDir, ompRunner: nativeRunner() }),
+      /contract|context|mismatch|session/i
+    );
+
+    writeFileSync(join(f.root, '.workflow/other.jsonl'), JSON.stringify({ type: 'toolCall', name: 'read', arguments: { path: 'other.cjs' } }) + '\n');
+    assert.throws(
+      () => runReviewRecord({ root: f.root, changeId: f.changeId, role: 'reviewer', resumeSessionDir: retainedSessionDir, sessionLog: '.workflow/other.jsonl', ompRunner: nativeRunner() }),
+      /contract|context|mismatch|session/i
+    );
+
+    writeFileSync(join(f.root, logPath), JSON.stringify({ type: 'toolCall', name: 'write', arguments: { path: 'product.cjs' } }) + '\n');
+    assert.throws(
+      () => runReviewRecord({ root: f.root, changeId: f.changeId, role: 'reviewer', resumeSessionDir: retainedSessionDir, sessionLog: logPath, ompRunner: nativeRunner() }),
+      /contract|context|mismatch|session/i
+    );
+
+    writeFileSync(join(f.root, logPath), JSON.stringify({ type: 'toolCall', name: 'read', arguments: { path: 'product.cjs' } }) + '\n');
+    const resumed = runReviewRecord({ root: f.root, changeId: f.changeId, role: 'reviewer', resumeSessionDir: retainedSessionDir, sessionLog: logPath, ompRunner: nativeRunner() });
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.record.sessionLog, logPath);
+  } finally { f.cleanup(); }
+});
+
+test('native reviewer->stageB->oracle end-to-end remains valid with sessionLog and rejects outer tampering', () => {
+  const f = fixture();
+  try {
+    const logRel = 'session.jsonl';
+    writeFileSync(join(f.root, logRel), JSON.stringify({ type: 'toolCall', name: 'read', arguments: { path: 'product.cjs' } }) + '\n');
+
+    // 1. Run reviewer with sessionLog
+    const rev = runReviewRecord({ root: f.root, changeId: f.changeId, role: 'reviewer', sessionLog: logRel, ompRunner: nativeRunner(undefined, undefined, 'correct') });
+    assert.equal(rev.ok, true);
+    assert.equal(rev.record.sessionLog, logRel);
+
+    // 2. Run Stage-B
+    recordStageB(f);
+
+    // 3. Run oracle with sessionLog
+    const ora = runReviewRecord({ root: f.root, changeId: f.changeId, role: 'oracle', sessionLog: logRel, ompRunner: nativeRunner(undefined, undefined, 'correct') });
+    assert.equal(ora.ok, true);
+    assert.equal(ora.record.sessionLog, logRel);
+
+    // 4. Validate evidence end-to-end
+    assert.equal(validateReviewEvidence({ ...f, tier: 'T2' }).ok, true);
+
+    // 5. Outer tampering on record with sessionLog: modified sessionLog
+    const data = loadReviewEvidence(f.changeDir);
+    data.reviewer.sessionLog = 'tampered.jsonl';
+    saveReviewEvidence(f.changeDir, data);
+    assert.equal(validateReviewEvidence({ ...f, tier: 'T2' }).ok, false);
+
+    // 6. Record without sessionLog (historical pattern) remains valid, and outer injection is rejected
+    const revNoSess = runReviewRecord({ root: f.root, changeId: f.changeId, role: 'reviewer', redo: true, ompRunner: nativeRunner(undefined, undefined, 'correct') });
+    assert.equal(revNoSess.ok, true);
+    recordStageB(f);
+    const oraNoSess = runReviewRecord({ root: f.root, changeId: f.changeId, role: 'oracle', ompRunner: nativeRunner(undefined, undefined, 'correct') });
+    assert.equal(oraNoSess.ok, true);
+    assert.equal(validateReviewEvidence({ ...f, tier: 'T2' }).ok, true);
+
+    const dataNoSess = loadReviewEvidence(f.changeDir);
+    dataNoSess.reviewer.sessionLog = 'unauthorized.jsonl';
+    saveReviewEvidence(f.changeDir, dataNoSess);
+    const resTampered = validateReviewEvidence({ ...f, tier: 'T2' });
+    assert.equal(resTampered.ok, false);
+    assert.ok(resTampered.errors.some(e => /Outer sessionLog present when native context lacks it/i.test(e)));
+  } finally { f.cleanup(); }
+});

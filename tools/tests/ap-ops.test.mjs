@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, utimesSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -9,7 +9,6 @@ import { spawnSync } from 'node:child_process';
 import { recordBeat, honestTime, askKind, answered, commitsCheck, formatTrailers } from '../journal.mjs';
 import { carryDebts, verifySkillsLock } from '../carry.mjs';
 import { normalizedCost } from '../cost-snapshot.mjs';
-import { embedSnapshot, detectCollision, isOwnServer } from '../dashboard.mjs';
 
 test('journal: recordBeat caps at 2000 timestamps and drops oldest', () => {
   const journal = { beats: [] };
@@ -226,66 +225,3 @@ test('carry: verifySkillsLock passes on valid hash and throws naming skill on ta
   }
 });
 
-test('dashboard: embedSnapshot replaces state between markers and escapes </', () => {
-  const html = `<!DOCTYPE html><html><head><script>/*STATE-BEGIN*/var old = 1;/*STATE-END*/</script></head><body></body></html>`;
-  const state = {
-    project: 'test-proj',
-    xss: '</script><script>alert("pwn")</script>',
-  };
-
-  const embedded = embedSnapshot(html, state);
-  assert.ok(embedded.includes('/*STATE-BEGIN*/'));
-  assert.ok(embedded.includes('/*STATE-END*/'));
-  assert.ok(embedded.includes('window.STATE ='));
-
-  // Critical: </ must be escaped as <\/ to prevent closing <script> prematurely
-  assert.ok(!embedded.includes('</script><script>'));
-  assert.ok(embedded.includes('<\\/script><script>'));
-});
-
-test('dashboard: detectCollision and isOwnServer identify parallel sessions and harness processes', () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'ap-ops-collision-'));
-  try {
-    mkdirSync(join(tmp, '.workflow'), { recursive: true });
-
-    // Case 1: unfinished task + fresh serve.pid -> collision = true
-    writeFileSync(
-      join(tmp, '.workflow', 'state.json'),
-      JSON.stringify({ status: 'open', task: 'active-task' }),
-      'utf8'
-    );
-    writeFileSync(join(tmp, '.workflow', 'serve.pid'), '12345\n', 'utf8');
-    assert.equal(detectCollision(tmp), true);
-
-    // Case 2: finished task (closed) + fresh serve.pid -> collision = false
-    writeFileSync(
-      join(tmp, '.workflow', 'state.json'),
-      JSON.stringify({ status: 'closed', task: 'active-task' }),
-      'utf8'
-    );
-    assert.equal(detectCollision(tmp), false);
-
-    // Case 3: unfinished task + stale serve.pid (>5min) -> collision = false
-    writeFileSync(
-      join(tmp, '.workflow', 'state.json'),
-      JSON.stringify({ status: 'open', task: 'active-task' }),
-      'utf8'
-    );
-    const tenMinAgo = (Date.now() - 10 * 60 * 1000) / 1000;
-    utimesSync(join(tmp, '.workflow', 'serve.pid'), tenMinAgo, tenMinAgo);
-    assert.equal(detectCollision(tmp), false);
-
-    // Test isOwnServer predicate
-    const myCmd = `node tools/dashboard.mjs --serve --root ${tmp}`;
-    assert.equal(isOwnServer(myCmd, tmp), true);
-
-    // Foreign server
-    assert.equal(isOwnServer('python -m http.server 4200', tmp), false);
-    assert.equal(isOwnServer('nginx: master process', tmp), false);
-
-    // Harness server for another project
-    assert.equal(isOwnServer('node tools/dashboard.mjs --serve --root /some/other/project', tmp), false);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-});

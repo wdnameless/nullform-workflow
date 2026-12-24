@@ -118,6 +118,11 @@ Mandatory lenses to evaluate on every review:
   or a one-way door declared two-way = finding (P1 minimum). A claim without
   a pasted command + raw output is not evidence.
   A new gate/skill/rule owes one measured run proving it fires and what it costs — else finding (P1 minimum).
+- **Security lens**: flag patch-introduced trust-boundary defects only: authn/authz
+  bypass or missing check, injection (SQL/command/template), path traversal, secrets
+  committed or written to logs, unsafe deserialization/`eval`, SSRF, unvalidated
+  input reaching a privileged sink. Same criteria apply — a provable path from input
+  to sink, no speculation; a missing control outside the diff is pre-existing.
 </lenses>
 
 ## Review modes
@@ -137,7 +142,7 @@ downgrade it into a vague risk sentence. After the three scenarios, state which
 one is most likely and what single guard would eliminate it.
 
 ### Performance check for hot paths
-When the diff touches a hot path — `dashboard*.mjs`, any `*http*` module, or any
+When the diff touches a hot path — `workflow/floorplan.mjs`, any `*http*` module, or any
 `*collector*` module — the review MUST carry one of:
 
 - `perf: <before> -> <after>` with the command and raw numbers;

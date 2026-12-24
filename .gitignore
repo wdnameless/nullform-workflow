@@ -9,6 +9,7 @@ Thumbs.db
 .probe/
 agent/config.yml
 .workflow/
+/floorplan/
 node_modules/
 tools/node_modules/
 _archive/
@@ -20,6 +21,8 @@ data/
 backups/
 .deepwork/
 .tmp/
+# The codebase index reads only the root ignore file, not bench/.gitignore.
+/bench/runs/
 jev-policy.json
 jev-evaluation.json
 .jev-optout
@@ -37,3 +40,7 @@ jev-events.jsonl
 .venv/
 # Generated architecture map state (can be hundreds of MB)
 .archmap/
+
+.ua/
+# CocoIndex Code (ccc)
+/.cocoindex_code/

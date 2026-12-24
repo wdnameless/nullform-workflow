@@ -94,6 +94,9 @@ test("CLI rejects unknown flags extra positionals and incomplete task contracts"
     ["missing-context-task", ["context", "--change", "demo"]],
     ["unknown-release-flag", ["release", "--task", "report", "--token", "unused", "--unexpected"]],
     ["extra-release-positional", ["release", "--task", "report", "--token", "unused", "unexpected"]],
+    ["unknown-complete-flag", ["complete", "--task", "report", "--token", "unused", "--unexpected"]],
+    ["extra-complete-positional", ["complete", "--task", "report", "--token", "unused", "unexpected"]],
+    ["missing-complete-token", ["complete", "--task", "report"]],
   ];
   for (const [name, args] of cases) {
     await t.test(name, (t) => {
@@ -174,4 +177,57 @@ test("CLI refuses parent junctions without writing external claims or returning 
       assert.equal(readFileSync(join(outside, "openspec", "changes", "demo", "manifest.md"), "utf8"), `| R01 | ${marker} |\n`);
     });
   }
+});
+
+test("CLI complete runs pinned checks, records terminal completion and never discloses token", (t) => {
+  const root = fixture(t);
+  writeFileSync(join(root, "report.mjs"), "export const report = 42;\n");
+  const first = granted(cli(root, claimArgs()));
+  const completed = cli(root, ["complete", "--task", "report", "--token", first.token]);
+  assert.equal(completed.status, 0, completed.text);
+  privateOutput(completed, first.token);
+  const body = JSON.parse(completed.stdout);
+  assert.equal(body.ok, true);
+  assert.equal(body.completed.task, "report");
+  assert.equal(body.completed.completion.disposition, "completed");
+  assert.equal(body.completed.token, undefined);
+
+  const repeat = cli(root, ["complete", "--task", "report", "--token", first.token]);
+  assert.equal(repeat.status, 0, repeat.text);
+  privateOutput(repeat, first.token);
+  const repeatBody = JSON.parse(repeat.stdout);
+  assert.equal(repeatBody.ok, true);
+  assert.equal(repeatBody.completed.completion.completedAt, body.completed.completion.completedAt);
+
+  const refusedClaim = cli(root, claimArgs("report", "agent-b"));
+  assert.equal(refusedClaim.status, 3, refusedClaim.text);
+
+  const refusedRelease = cli(root, ["release", "--task", "report", "--token", first.token]);
+  assert.equal(refusedRelease.status, 1, refusedRelease.text);
+});
+
+test("CLI complete never discloses secret-bearing command or error output", (t) => {
+  const root = fixture(t);
+  const secret = "SECRET_BEARER_TOKEN_ABCD1234EFGH";
+  writeFileSync(join(root, "contract.json"), JSON.stringify({
+    schemaVersion: 1, change: "demo", requirements: ["R01"], files: ["report.mjs"],
+    checks: [[process.execPath, "-e", `console.error('${secret}'); process.exit(1);`]],
+  }));
+  const claim = granted(cli(root, claimArgs()));
+  const failed = cli(root, ["complete", "--task", "report", "--token", claim.token]);
+  assert.notEqual(failed.status, 0);
+  assert.equal(failed.text.includes(secret), false, "CLI stderr/stdout must not disclose secret command output");
+  const released = cli(root, ["release", "--task", "report", "--token", claim.token]);
+  assert.equal(released.status, 0, released.text);
+  privateOutput(released, claim.token);
+
+  const secretBin = "SECRET_COMMAND_BIN_XYZ9876";
+  writeFileSync(join(root, "contract.json"), JSON.stringify({
+    schemaVersion: 1, change: "demo", requirements: ["R01"], files: ["report.mjs"],
+    checks: [[secretBin]],
+  }));
+  const claim2 = granted(cli(root, claimArgs("report-2", "agent-a")));
+  const failed2 = cli(root, ["complete", "--task", "report-2", "--token", claim2.token]);
+  assert.notEqual(failed2.status, 0);
+  assert.equal(failed2.text.includes(secretBin), false, "CLI stderr/stdout must not disclose command name");
 });

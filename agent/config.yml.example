@@ -3,7 +3,7 @@
 # `modelRoles` selectors are `<provider-id>/<model-id>`, matching the keys in
 # models.yml. If you kept a single provider, every role points at the same model
 # (that is fine and is the default). Split them later for cost control: put the
-# cheap/fast model on `smol`/`task`/`explorer` and the strongest one on `slow`/`plan`.
+# cheap/fast model on `smol`/`task` and the strongest one on `slow`/`plan`.
 #
 # The installer rewrites __DEFAULT_MODEL__ to `<provider-id>/<model-id>` for you.
 
@@ -24,7 +24,6 @@ modelRoles:
   task:      __DEFAULT_MODEL__
   advisor:   __DEFAULT_MODEL__
   tiny:      __DEFAULT_MODEL__
-  explorer:  __DEFAULT_MODEL__
   fixer:     __DEFAULT_MODEL__
 # Oracle role: recommended to set to a different, strongest available model for blind acceptance.
 # Priority order and fallback discovery can be customized via agent/oracle-priority.example.json.
@@ -43,7 +42,6 @@ task:
   agentModelOverrides:
     oracle: __DEFAULT_MODEL__
     fixer: __DEFAULT_MODEL__
-    explorer: __DEFAULT_MODEL__
   # Workflow tool-call budgets per tier are configured in .workflow/budgets.json
   # (defaults: T0: 10, T1: 25, T2: 45, T3: 45).
   # Subagent lanes emit HANDOFF at ~40-45 calls to leave headroom for reconciliation.

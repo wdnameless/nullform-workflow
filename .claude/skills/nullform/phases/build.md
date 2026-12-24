@@ -15,11 +15,7 @@ Disciplined, test-driven implementation waves with calibrated ticket sizing and 
    ```
    Opens the active workflow lane and declares tier governance.
 
-2. **Live Orchestration Dashboard**:
-   ```bash
-   node tools/dashboard.mjs
-   ```
-   Launches real-time tracking of wave execution, ticket statuses, time tracking, and token budgets.
+2. Track progress in the native client. Use `nullform floorplan scan` after setup when the user requests an architecture map.
 
 3. **Noise-Filtered TDD Loop**:
    ```bash
