@@ -58,7 +58,7 @@ description: "On-demand enterprise directives: vertical-slice architecture, ente
 ## 7. Zero Context Loss & Proactive Delegation
 - **Context Protection Guarantee**:
   - Never allow context degradation or hallucination due to task size.
-  - Whenever a task begins to expand or exceeds single-lane comprehension, **immediately slice and delegate** bounded sub-tasks to specialized subagents (@designer, @fixer, @explorer) using Typed Yield contracts and OpenSpec anchors (`proposal.md`, `specs/`).
+  - Whenever a task begins to expand or exceeds single-lane comprehension, **immediately slice and delegate** bounded sub-tasks to specialized subagents (@designer, @fixer, @scout) using Typed Yield contracts and OpenSpec anchors (`proposal.md`, `specs/`).
 
 ## 8. Codebase Navigation & External API Verification
 - In repositories with `.codegraph/`: reach for `codegraph_explore` (MCP) before raw grep/find to trace dynamic call paths.

@@ -91,7 +91,7 @@ test('concurrent allocation isolates indexes/state without copying staged, unsta
     assert.equal(existsSync(join(record.cwd, '.workflow/state.json')), false);
     assert.equal(git(record.cwd, ['rev-parse', '--abbrev-ref', 'HEAD']), 'HEAD');
   }
-  const opened = spawnSync(process.execPath, [CLI, 'workflow', 'start', '--tier', 'T0', '--task', 'alpha task', '--no-dashboard'], { cwd: a.cwd, encoding: 'utf8' });
+  const opened = spawnSync(process.execPath, [CLI, 'workflow', 'start', '--tier', 'T0', '--task', 'alpha task'], { cwd: a.cwd, encoding: 'utf8' });
   assert.equal(opened.status, 0, opened.stderr);
   assert.equal(existsSync(join(b.cwd, '.workflow/state.json')), false);
   assert.deepEqual(snapshot(root), before);

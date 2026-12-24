@@ -7,8 +7,6 @@
 | module | consumer |
 |---|---|
 | `tripwire.mjs` | `workflow-ci`: per-tier changed-LINE ceiling (a file count cannot see a large single-file edit) |
-| `trajectory.mjs` | `dashboard`: repeated-call loop detection over the transcript it already reads |
-| `hud-status.mjs` | `dashboard`: emits the `hud-status.v1` contract from values it already computes |
 | `gatekeeper.mjs` | `review/evidence`: `product-command` goes through pre-call authorization |
 | `arbitrate.mjs` | `workflow review-run`: re-review ceiling now counted from evidence history |
 | `plan-check.mjs` | `workflow` openspec gate: blocked-by cycles and unknown dependencies in `tasks.md` |

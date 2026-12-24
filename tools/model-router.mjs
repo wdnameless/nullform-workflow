@@ -34,9 +34,7 @@ export const ROLE_TO_CATEGORY = Object.freeze({
   orchestrator: "strict",
   fixer: "builder",
   designer: "builder",
-  explorer: "scout",
   scout: "scout",
-  sonic: "scout",
   librarian: "scout",
 });
 
@@ -91,6 +89,22 @@ export function resolveModelsPath(explicitPath) {
   const homeModels = join(homedir(), ".omp", "agent", "models.yml");
   if (existsSync(homeModels)) return homeModels;
   return cwdModels;
+}
+
+export function selectAutonomy(model, report) {
+  const guided = reason => ({ profile: "guided", reason });
+  if (!model || !report) return guided("no-evidence");
+  if (report.arms[0] !== "guided" || report.arms[1] !== "autonomous" ||
+      report.rows.some(r => r.model !== model || r.baseSha !== report.rows[0].baseSha)) return guided("unmatched-cohort");
+  if (new Set(report.rows.map(r => r.task)).size < 3) return guided("insufficient-tasks");
+  if (report.regressions || report.acceptanceLosses || report.rows.some(r =>
+    r.baseline.safetyViolations !== 0 || r.candidate.safetyViolations !== 0)) return guided("safety-or-quality");
+  const [base, candidate] = report.costPerAccepted;
+  const meets = (metric, ratio) => metric.pairs === report.pairs && metric.baseline > 0 &&
+    metric.candidate <= metric.baseline * ratio;
+  if (!base || candidate === null || candidate > base * 0.75 ||
+      !meets(report.metrics.durationMs, 0.8) || !meets(report.metrics.initialContext, 0.5)) return guided("targets-unproven");
+  return { profile: "autonomous", reason: "matched-targets" };
 }
 
 export function classifyModel(modelId, { reasoning = false } = {}) {

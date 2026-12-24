@@ -24,8 +24,8 @@ test("CATEGORY_TARIFFS defines strict, builder, and scout tariffs", () => {
   assert.equal(CATEGORY_TARIFFS.scout.output, 0.60);
 });
 
-test("ROLE_TARIFFS maps all 9 roles to their respective category tariffs", () => {
-  const roles = ["oracle", "reviewer", "orchestrator", "fixer", "designer", "explorer", "scout", "sonic", "librarian"];
+test("ROLE_TARIFFS maps all 7 roles to their respective category tariffs", () => {
+  const roles = ["oracle", "reviewer", "orchestrator", "fixer", "designer", "scout", "librarian"];
   for (const role of roles) {
     assert.ok(ROLE_TARIFFS[role], `Missing role tariff for ${role}`);
   }

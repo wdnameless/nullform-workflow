@@ -120,7 +120,6 @@ test("skills/nullform/phases: briefing, build, and review markdown guides exist 
 
   const build = readFileSync(join(phasesDir, "build.md"), "utf8");
   assert.ok(build.includes("workflow.mjs start"), "build phase must mention workflow.mjs start");
-  assert.ok(build.includes("dashboard.mjs"), "build phase must mention dashboard.mjs");
   assert.ok(build.includes("test-lens.mjs"), "build phase must mention test-lens.mjs");
   assert.ok(build.includes("workflow.mjs check"), "build phase must mention workflow.mjs check");
 

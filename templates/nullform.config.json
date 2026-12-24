@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "mode": "factory",
+  "language": "auto",
+  "intake": {
+    "enabled": true,
+    "maxQuestions": 5,
+    "groupInSingleRound": true,
+    "skipWhenClear": true,
+    "proactiveCritique": true,
+    "warnOnImpossible": true,
+    "raiseToQualityStandard": true
+  },
+  "coding": {
+    "commentsPolicy": "none",
+    "allowDocstrings": false,
+    "forbidCommentedOutCode": true,
+    "solutionLadder": true,
+    "noUnrequestedDependencies": true,
+    "preserveUnrelatedEdits": true
+  },
+  "execution": {
+    "maxReviewAttempts": 3,
+    "checkTimeoutMs": 60000,
+    "requireActualChange": true,
+    "requireAcceptanceCard": true,
+    "delegation": "native-first"
+  },
+  "review": {
+    "selfReviewRequired": true,
+    "adversarialMode": false,
+    "strictQualityGates": false,
+    "requireFrozenStageB": false,
+    "requireBlindOracle": false
+  },
+  "learning": {
+    "enabled": true,
+    "requireExplicitHumanApproval": true,
+    "maxRecalledLessons": 5,
+    "verifyLessonFilesUnchanged": true
+  },
+  "floorplan": {
+    "enabled": true,
+    "defaultInclude": ["flows", "notes"]
+  },
+  "omp": {
+    "adaptiveExtension": true,
+    "profile": "guided",
+    "contextProjection": true,
+    "autoCheckOnStop": true
+  },
+  "safety": {
+    "confirmDestructiveGit": true,
+    "redactSecrets": true,
+    "forbidUnsolicitedPaidCalls": true,
+    "forbidSilentTestWeakening": true
+  }
+}

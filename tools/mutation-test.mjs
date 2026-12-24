@@ -227,6 +227,8 @@ export function runMutationTesting(options) {
       totalMutants: mutants.length,
       threshold,
       dryRun: true,
+      status: "SKIPPED",
+      passed: false,
       mutants: mutants.map((m) => ({
         id: m.id,
         operator: m.operator,
@@ -238,12 +240,13 @@ export function runMutationTesting(options) {
   }
 
   // 1. Предварительная проверка: тесты на исходном коде ДОЛЖНЫ проходить
-  const initialRun = spawnSync(testCmd, {
-    shell: true,
-    encoding: "utf8",
-    timeout: timeoutSec * 1000,
-    windowsHide: true,
-  });
+  const runTests = () => {
+    const settings = { encoding: "utf8", timeout: timeoutSec * 1000, windowsHide: true };
+    return options.suite
+      ? spawnSync(process.execPath, ["--test", options.suite], settings)
+      : spawnSync(testCmd, { ...settings, shell: true });
+  };
+  const initialRun = runTests();
 
   if (initialRun.status !== 0) {
     throw new Error(
@@ -262,19 +265,14 @@ export function runMutationTesting(options) {
       // Подменяем файл мутантом
       writeFileSync(absTarget, mutant.mutatedCode, "utf8");
 
-      const run = spawnSync(testCmd, {
-        shell: true,
-        encoding: "utf8",
-        timeout: timeoutSec * 1000,
-        windowsHide: true,
-      });
-
-      const isTimeout = run.error && run.error.code === "ETIMEDOUT";
-      const isKilled = isTimeout || run.status !== 0;
-
+      const run = runTests();
+      const isTimeout = run.error?.code === "ETIMEDOUT";
+      if (!isTimeout && (run.error || run.status === null)) {
+        throw new Error(`Mutation test execution failed: ${run.error?.code ?? run.signal}`);
+      }
+      const isKilled = !isTimeout && run.status !== 0;
       if (isTimeout) {
         timeouts++;
-        killed++;
       } else if (isKilled) {
         killed++;
       } else {
@@ -287,7 +285,7 @@ export function runMutationTesting(options) {
         lineNumber: mutant.lineNumber,
         originalLine: mutant.originalLine,
         mutatedLine: mutant.mutatedLine,
-        status: isKilled ? (isTimeout ? "timeout (killed)" : "killed") : "survived",
+        status: isTimeout ? "timeout" : isKilled ? "killed" : "survived",
         exitCode: run.status,
       });
     }
@@ -297,8 +295,9 @@ export function runMutationTesting(options) {
   }
 
   const total = mutants.length;
-  const score = total > 0 ? Number(((killed / total) * 100).toFixed(1)) : 100;
-  const passed = score >= threshold;
+  const score = total > 0 ? Number(((killed / total) * 100).toFixed(1)) : 0;
+  const passed = total > 0 && timeouts === 0 && score >= threshold;
+  const status = total === 0 || timeouts ? "INCONCLUSIVE" : passed ? "PASS" : "FAIL";
 
   return {
     target: absTarget,
@@ -309,6 +308,7 @@ export function runMutationTesting(options) {
     mutationScore: score,
     threshold,
     passed,
+    status,
     results,
   };
 }
@@ -328,7 +328,9 @@ export function formatMutationReport(summary) {
   lines.push(`Убито (тесты упали):   ${summary.killed} (таймауты: ${summary.timeouts || 0})`);
   lines.push(`Выжило (тесты прошли): ${summary.survived}`);
   lines.push(`Мутационный скор:      ${summary.mutationScore}% (порог: ${summary.threshold}%)`);
-  lines.push(`Статус качества:       ${summary.passed ? "В НОРМЕ (PASSED)" : "ТРЕБУЕТСЯ ДОРАБОТКА ТЕСТОВ (FAILED)"}`);
+  const status = summary.status ?? (summary.totalMutants === 0 ? "INCONCLUSIVE" : summary.passed ? "PASS" : "FAIL");
+  lines.push(`Статус:                ${status}`);
+  lines.push(`Статус качества:       ${status === "PASS" ? "В НОРМЕ (PASSED)" : status === "FAIL" ? "ТРЕБУЕТСЯ ДОРАБОТКА ТЕСТОВ (FAILED)" : "НЕОПРЕДЕЛЁН (INCONCLUSIVE)"}`);
   lines.push("------------------------------------------------------------");
 
   if (summary.survived > 0) {
@@ -398,10 +400,11 @@ const VALUED_APPLIERS = { threshold: checkThreshold, "max-mutants": checkMaxMuta
 function applyValuedFlag(options, name, raw) {
   if (name === "target") options.target = raw;
   else if (name === "cmd") options.cmd = raw;
+  else if (name === "suite") options.suite = raw;
   else VALUED_APPLIERS[name]?.(options, raw);
 }
 
-const VALUED_FLAGS = new Set(["target", "cmd", "threshold", "max-mutants", "timeout-sec", "lines"]);
+const VALUED_FLAGS = new Set(["target", "cmd", "suite", "threshold", "max-mutants", "timeout-sec", "lines"]);
 const KNOWN_FLAGS = new Set([...VALUED_FLAGS, "dry-run", "check", "json", "help"]);
 
 export function parseArgs(argv = []) {
@@ -483,6 +486,7 @@ export function main(argv = process.argv.slice(2)) {
     const result = runMutationTesting({
       targetPath: opts.target,
       testCmd: opts.cmd,
+      suite: opts.suite,
       threshold: opts.threshold,
       maxMutants: opts.maxMutants,
       timeoutSec: opts.timeoutSec,
@@ -506,7 +510,7 @@ export function main(argv = process.argv.slice(2)) {
     }
     return 0;
   } catch (err) {
-    process.stderr.write(`Ошибка мутационного тестирования: ${err.message}\n`);
+    process.stderr.write(`Ошибка мутационного тестирования: ${err.message}\nСтатус:                INCONCLUSIVE\n`);
     return 1;
   }
 }

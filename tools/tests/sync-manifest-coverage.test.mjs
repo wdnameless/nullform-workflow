@@ -15,7 +15,7 @@ const REPO_ROOT = resolve(__dirname, "../..");
 
 // Entry points the live harness must boot: missing transitive deps = ERR_MODULE_NOT_FOUND at runtime.
 const ENTRYPOINTS = [
-  "tools/dashboard.mjs", "tools/workflow.mjs", "tools/doctor.mjs",
+  "tools/workflow/factory.mjs", "tools/workflow/floorplan.mjs", "tools/workflow.mjs", "tools/doctor.mjs",
   "tools/verify.mjs", "tools/benchmark.mjs", "tools/quality.mjs", "tools/skill-audit.mjs",
 ];
 

@@ -6,6 +6,7 @@ import {
 import { join, resolve, relative, isAbsolute, win32 } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { validateOutcome, validateFailures, recovery, resumeFailures, requireAttempt, failureKey, recordFailure } from "./outcomes.mjs";
 import {
   validateRootPath, validatePathWithinScope, resolveRealPath, getCanonicalPath,
   isInsideOrEqual, isSecretOrCredentialPath,
@@ -25,6 +26,7 @@ const MAX_OUTPUT_BYTES = 64 * 1024;
 const STATE = ".workflow/claims";
 const LOCK = ".workflow/claims.lock";
 const CONTRACT_KEYS = ["schemaVersion", "change", "requirements", "files", "checks"];
+const GOAL_KEYS = [...CONTRACT_KEYS, "goal", "acceptance", "invariants", "budget"];
 const RECORD_KEYS_V2 = ["version", "task", "owner", "token", "generation", "startedAt", "endsAt", "workspaceRoot", "baseCommit", "contractPath", "contractIdentity", "contractDigest", "manifestPath", "manifestIdentity", "manifestDigest", "contract", "fileIdentities", "history"];
 const RECORD_KEYS = [...RECORD_KEYS_V2, "completion"];
 const HISTORY_KEYS = ["owner", "generation", "contractDigest", "startedAt", "endsAt", "disposition"];
@@ -150,7 +152,9 @@ function taskId(task) {
 }
 function claimRel(task) { return `${STATE}/${taskId(task)}.json`; }
 function validateContract(root, contract) {
-  if (!exactObject(contract, CONTRACT_KEYS) || contract.schemaVersion !== 1 || typeof contract.change !== "string" || !CHANGE_ID.test(contract.change) || !boundedArray(contract.requirements, 64) || contract.requirements.some((id) => typeof id !== "string" || !REQUIREMENT_ID.test(id)) || new Set(contract.requirements).size !== contract.requirements.length || !boundedArray(contract.files, 64) || !boundedArray(contract.checks, 16)) fail("Invalid bounded task contract", "ECONTRACT");
+  const keys = contract?.schemaVersion === 2 ? GOAL_KEYS : CONTRACT_KEYS;
+  if (!exactObject(contract, keys) || ![1, 2].includes(contract.schemaVersion) || typeof contract.change !== "string" || !CHANGE_ID.test(contract.change) || !boundedArray(contract.requirements, 64) || contract.requirements.some((id) => typeof id !== "string" || !REQUIREMENT_ID.test(id)) || new Set(contract.requirements).size !== contract.requirements.length || !boundedArray(contract.files, 64) || !boundedArray(contract.checks, 16)) fail("Invalid bounded task contract", "ECONTRACT");
+  if (contract.schemaVersion === 2) validateOutcome(contract, fail);
   const files = contract.files.map((file) => {
     const rel = literalPath(file);
     if (rel.split("/").some((part) => [".workflow", ".git"].includes(part.toLowerCase())) || isSecretOrCredentialPath(rel.toLowerCase())) fail("Task scope names reserved state, Git or credential authority", "ECONTRACT");
@@ -209,12 +213,14 @@ function readRecord(root, task) {
   if (!entry(checkedPath(root, rel, true))) return null;
   const record = json(readBounded(root, rel, CLAIM_LIMIT, true).body, "task claim");
   const invalid = () => fail("Legacy or malformed task claim; explicit operator reconciliation required");
-  const isV2WithCompletion = exactObject(record, RECORD_KEYS);
-  const isV2Legacy = exactObject(record, RECORD_KEYS_V2);
+  const goal = record?.contract?.schemaVersion === 2;
+  const isV2WithCompletion = exactObject(record, goal ? [...RECORD_KEYS, "failures"] : RECORD_KEYS);
+  const isV2Legacy = !goal && exactObject(record, RECORD_KEYS_V2);
   if (!isV2WithCompletion && !isV2Legacy) invalid();
   if (isV2Legacy) record.completion = null;
   if (record.version !== 2 || record.task !== task || !ownerValid(record.owner) || typeof record.token !== "string" || !TOKEN.test(record.token) || !Number.isSafeInteger(record.generation) || record.generation < 1 || !timestamp(record.startedAt) || (record.endsAt !== null && !timestamp(record.endsAt)) || typeof record.workspaceRoot !== "string" || !samePath(root, record.workspaceRoot) || (record.baseCommit !== null && (typeof record.baseCommit !== "string" || !/^[a-f0-9]{40,64}$/.test(record.baseCommit))) || !HASH.test(record.contractDigest) || !HASH.test(record.manifestDigest) || !Array.isArray(record.history) || record.history.length > 64 || record.history.length !== record.generation - 1) invalid();
   const files = validateContract(root, record.contract);
+  if (goal) validateFailures(record, invalid);
   if (typeof record.contractPath !== "string" || typeof record.contractIdentity !== "string" || typeof record.manifestIdentity !== "string" || record.manifestPath !== `openspec/changes/${record.contract.change}/manifest.md` || !isInsideOrEqual(root, record.contractIdentity) || samePath(root, record.contractIdentity) || !isInsideOrEqual(root, record.manifestIdentity) || samePath(root, record.manifestIdentity) || !Array.isArray(record.fileIdentities) || record.fileIdentities.length !== files.length || record.fileIdentities.some((file, i) => typeof file !== "string" || !samePath(file, files[i]))) invalid();
   literalPath(record.contractPath);
   for (let i = 0; i < record.history.length; i++) {
@@ -297,10 +303,12 @@ export function claimTask(root, task, owner, contractPath) {
       startedAt: previous.startedAt, endsAt: previous.endsAt, disposition: "released",
     }] : [];
     const { rows: _rows, ...pinned } = loaded;
+    const failures = resumeFailures(previous, loaded, owner, fail);
     const record = {
       version: 2, task, owner: owner.trim(), token: randomUUID(), generation: (previous?.generation ?? 0) + 1,
       startedAt: new Date().toISOString(), endsAt: null, workspaceRoot: canonical, baseCommit: gitBase(canonical),
       ...pinned, history, completion: null,
+      ...(loaded.contract.schemaVersion === 2 ? { failures } : {}),
     };
     publish(record);
     return record;
@@ -358,6 +366,42 @@ function snapshotScopedFiles(canonical, contractFiles, fileIdentities) {
     files.push({ path: rel, identity: fileIdentities[i], exists: Boolean(e), digest });
   }
   return files;
+}
+
+function checkFailure(error) {
+  if (error.code === "ENOBUFS" || error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return ["Task check output exceeded maximum buffer bound", "EBOUNDS"];
+  if (error.code === "ETIMEDOUT" || error.killed) return ["Task check timed out", "ETIMEOUT"];
+  if (error.code === "ENOENT") return ["Task check command not found", "ENOENT"];
+  if (typeof error.status === "number" && error.status !== 0) return [`Task check failed with exit code ${error.status}`, "ECHECKFAILED"];
+  if (error.signal) return [`Task check terminated by signal ${error.signal}`, "ECHECKFAILED"];
+  return ["Task check execution failed", "ECHECKFAILED"];
+}
+
+function reportFailure(root, { task, token, kind, requirement }) {
+  const canonical = workspace(root);
+  return transition(canonical, publish => {
+    const record = readRecord(canonical, taskId(task));
+    if (!record || record.endsAt !== null || !record.failures) fail("Active goal contract required", "ENOCLAIM");
+    if (record.token !== token) fail("Claim token mismatch", "ETOKEN");
+    if (kind === "check") fail("Check failures are recorded by complete", "EARGS");
+    requireAttempt(record, fail);
+    return recordFailure(record, publish, kind, requirement, fail);
+  });
+}
+
+export { checkedPath, readBounded, taskId, validateContract, snapshotScopedFiles, workspace };
+
+export function runTaskCheck(cwd, argv, timeout = MAX_TOTAL_TIMEOUT_MS, maxBuffer = MAX_OUTPUT_BYTES) {
+  const started = Date.now();
+  try {
+    execFileSync(argv[0], argv.slice(1), {
+      cwd, windowsHide: true, timeout, killSignal: "SIGKILL", maxBuffer, stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    const [message, code] = checkFailure(error);
+    throw Object.assign(new Error(message, { cause: error }), { code });
+  }
+  return { argv, exitCode: 0, durationMs: Math.max(0, Date.now() - started) };
 }
 
 export function completeTask(root, task, token, options = {}) {
@@ -418,6 +462,7 @@ export function completeTask(root, task, token, options = {}) {
     if (record.endsAt !== null) fail(`Claim for task "${task}" already ended`, "EENDED");
     if (record.token !== token) fail("Claim token mismatch; refusing completion without holder proof", "ETOKEN");
 
+    if (record.failures) requireAttempt(record, fail);
     const beforeContract = readBounded(canonical, record.contractPath, CONTRACT_LIMIT);
     if (beforeContract.identity !== record.contractIdentity || beforeContract.digest !== record.contractDigest) {
       fail("Pinned contract identity or digest changed; reconcile explicitly", "ECONTRACT");
@@ -441,40 +486,15 @@ export function completeTask(root, task, token, options = {}) {
     for (const argv of record.contract.checks) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) fail("Task checks exceeded total wall-clock timeout", "ETIMEOUT");
-      const checkStart = Date.now();
       try {
-        execFileSync(argv[0], argv.slice(1), {
-          cwd: canonical,
-          env: process.env,
-          windowsHide: true,
-          timeout: remaining,
-          killSignal: "SIGKILL",
-          maxBuffer: maxOutputBytes,
-          stdio: ["ignore", "pipe", "pipe"],
-        });
+        checkResults.push(runTaskCheck(canonical, argv, remaining, maxOutputBytes));
       } catch (error) {
-        if (error?.code === "ENOBUFS" || error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
-          fail("Task check output exceeded maximum buffer bound", "EBOUNDS");
-        }
-        if (error?.code === "ETIMEDOUT" || error?.killed) {
-          fail("Task check timed out", "ETIMEOUT");
-        }
-        if (error?.code === "ENOENT") {
-          fail("Task check command not found", "ENOENT");
-        }
-        if (typeof error?.status === "number" && error.status !== 0) {
-          fail(`Task check failed with exit code ${error.status}`, "ECHECKFAILED");
-        }
-        if (error?.signal) {
-          fail(`Task check terminated by signal ${error.signal}`, "ECHECKFAILED");
-        }
-        fail("Task check execution failed", "ECHECKFAILED");
+        const { message, code } = error;
+        if (!record.failures) fail(message, code);
+        const reason = failureKey(checkResults.length + 1, error.cause);
+        const next = recordFailure(record, publish, "check", reason, fail);
+        fail(`${message}; recovery: ${next.action}, remaining: ${next.remaining}`, code);
       }
-      checkResults.push({
-        argv,
-        exitCode: 0,
-        durationMs: Math.max(0, Date.now() - checkStart),
-      });
     }
 
     const totalDurationMs = Math.max(0, Date.now() - startTime);
@@ -517,6 +537,21 @@ export function completeTask(root, task, token, options = {}) {
   });
 }
 
+export function verifiedGoal(root, task) {
+  const record = readClaim(root, task);
+  if (!record) fail("Missing task claim", "ENOCLAIM");
+  if (record.contract.schemaVersion !== 2 || !record.completion) fail("Completed goal contract required", "ECONTRACT");
+  const canonical = record.workspaceRoot;
+  const revision = gitBase(canonical);
+  if (revision !== record.baseCommit || (!revision && entry(join(canonical, ".git")))) fail("Unverified or changed revision", "ESTALE");
+  const loaded = loadContract(canonical, record.contractPath);
+  if (["contractIdentity", "contractDigest", "manifestIdentity", "manifestDigest"].some(k => loaded[k] !== record[k]) ||
+      JSON.stringify(loaded.contract) !== JSON.stringify(record.contract)) fail("Pinned evidence changed", "ESTALE");
+  const files = snapshotScopedFiles(canonical, record.contract.files, record.fileIdentities);
+  if (files.some((file, i) => file.digest !== record.completion.fileDigests[i].digest)) fail("Scoped evidence changed", "ESTALE");
+  return record;
+}
+
 export function isCompleted(root, task) {
   const record = readClaim(root, task);
   return Boolean(record && record.completion);
@@ -536,6 +571,12 @@ export function contextPacket(root, { change, task } = {}) {
     if (loaded[field] !== claim[field]) fail("Pinned contract or requirement identity changed; reconcile explicitly", "ECONTRACT");
   }
   if (JSON.stringify(loaded.contract) !== JSON.stringify(claim.contract)) fail("Pinned contract content changed", "ECONTRACT");
+  if (claim.failures) {
+    return {
+      version: 3, change, task, generation: claim.generation, contract: loaded.contract,
+      requirements: loaded.rows, recovery: recovery(claim),
+    };
+  }
   return {
     version: 2, change, task, claim, contract: claim.contract,
     workspaceRoot: claim.workspaceRoot, baseCommit: claim.baseCommit,
@@ -549,6 +590,7 @@ export function runClaimCommand(command, root, flags, positionalCount = 1) {
     const allowed = {
       claim: ["root", "task", "owner", "contract"], release: ["root", "task", "token"], context: ["root", "task", "change"],
       complete: ["root", "task", "token"],
+      "report-failure": ["root", "task", "token", "kind", "requirement"],
     }[command];
     if (!allowed || positionalCount !== 1 || !flags || Object.keys(flags).some((key) => !allowed.includes(key) || typeof flags[key] !== "string")) fail("Unknown flags, extra positional arguments or missing flag values", "EARGS");
     if (command === "claim") {
@@ -557,6 +599,8 @@ export function runClaimCommand(command, root, flags, positionalCount = 1) {
     } else if (command === "release") {
       if (typeof flags.token !== "string") fail("Use --task SLUG --token TOKEN", "EARGS");
       console.log(JSON.stringify({ ok: true, released: releaseTask(root, flags.task, flags.token) }, null, 2));
+    } else if (command === "report-failure") {
+      console.log(JSON.stringify({ ok: true, recovery: reportFailure(root, flags) }));
     } else if (command === "complete") {
       if (typeof flags.token !== "string" || typeof flags.task !== "string") fail("Use --task SLUG --token TOKEN", "EARGS");
       console.log(JSON.stringify({ ok: true, completed: completeTask(root, flags.task, flags.token) }, null, 2));

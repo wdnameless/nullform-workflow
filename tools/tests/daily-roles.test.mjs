@@ -20,6 +20,7 @@ const TOOL = join(dirname(fileURLToPath(import.meta.url)), "..", "daily-roles.mj
 
 const CATALOG = {
   models: [
+    { provider: "opencode-go", kind: "chat", id: "deepseek-v4.1-flash", selector: "opencode-go/deepseek-v4.1-flash", thinking: ["low", "high", "max"] },
     { provider: "opencode-go", kind: "chat", id: "muse-ember-1.1-free", selector: "opencode-go/muse-ember-1.1-free", thinking: ["minimal", "low", "medium", "high", "xhigh", "max"] },
     { provider: "openai-codex", kind: "chat", id: "gpt-6-astra", selector: "openai-codex/gpt-6-astra", thinking: ["low", "medium", "high"] },
     { provider: "plain-provider", kind: "chat", id: "basic-1", selector: "plain-provider/basic-1", thinking: [] },
@@ -86,11 +87,11 @@ test("validateSelector: rejects fallback lists, junk, unknown models, bad effort
   assert.throws(() => validateSelector(idx, ""), /provider\/model/);
 });
 
-test("KNOWN_TASK_AGENTS has the 11 named task agents incl orchestrator + security-reviewer", () => {
-  assert.equal(KNOWN_TASK_AGENTS.length, 11);
+test("KNOWN_TASK_AGENTS covers named and built-in agents without duplicates", () => {
+  assert.ok(KNOWN_TASK_AGENTS.includes("explorer"));
   assert.ok(KNOWN_TASK_AGENTS.includes("orchestrator"));
   assert.ok(KNOWN_TASK_AGENTS.includes("security-reviewer"));
-  assert.equal(new Set(KNOWN_TASK_AGENTS).size, 11);
+  assert.equal(new Set(KNOWN_TASK_AGENTS).size, KNOWN_TASK_AGENTS.length);
 });
 
 // ---------- CLI: show ----------
@@ -113,7 +114,7 @@ test("show: assignments only, no write, no unrelated dump", () => {
 
 // ---------- CLI: preview vs apply ----------
 
-test("--daily preview: plans 11 Muse pins + maxConcurrency 3, writes nothing", () => {
+test("--daily preview: plans task model pins + maxConcurrency 3, writes nothing", () => {
   const f = setup();
   try {
     const before = readFileSync(f.config, "utf8");
@@ -167,7 +168,7 @@ test("--daily creates task/agentModelOverrides when absent, keeps siblings", () 
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const text = readFileSync(f.config, "utf8");
     assert.match(text, /maxConcurrency: 3/);
-    assert.match(text, /security-reviewer: opencode-go\/muse-ember-1\.1-free/);
+    assert.ok(text.includes(`security-reviewer: ${DAILY_MODEL}`));
     assert.match(text, /default: openai-codex\/gpt-6-astra$/m);
     assert.match(text, /dark: titanium/);
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
@@ -262,9 +263,7 @@ test("--daily pins pre-existing unknown agentModelOverrides keys and custom mode
     const r = runCli(["set", "--daily", "--apply"], f);
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const text = readFileSync(f.config, "utf8");
-    assert.match(text, /^ {4}custom-bot: opencode-go\/muse-ember-1\.1-free$/m);
-    assert.match(text, /^ {4}fixer: opencode-go\/muse-ember-1\.1-free$/m);
-    assert.match(text, /^ {2}judge: opencode-go\/muse-ember-1\.1-free$/m); // custom role pinned
+    for (const role of ["custom-bot", "fixer", "judge"]) assert.ok(text.includes(`${role}: ${DAILY_MODEL}`));
     assert.match(text, /^ {2}default: openai-codex\/gpt-6-astra$/m); // chat preserved
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
 });
@@ -288,7 +287,7 @@ test("symlinked config: link preserved, target written, mode preserved", (t) => 
     assert.ok(lstatSync(link).isSymbolicLink(), "config path must remain a symlink");
     const text = readFileSync(target, "utf8"); // written through to the real target
     assert.match(text, /maxConcurrency: 3/);
-    assert.match(text, /^ {4}security-reviewer: opencode-go\/muse-ember-1\.1-free$/m);
+    assert.ok(text.includes(`security-reviewer: ${DAILY_MODEL}`));
     assert.equal(statSync(target).mode & 0o777, modeBefore, "target mode preserved across rename");
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
 });

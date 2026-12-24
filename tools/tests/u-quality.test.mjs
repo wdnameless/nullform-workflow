@@ -45,7 +45,6 @@ test("R08: skills/nullform/SKILL.md exists and has valid frontmatter (name, desc
   assert.match(content, /Review/i, "Must describe Review phase");
   assert.match(content, /workflow\.mjs/i, "Must mention workflow.mjs commands");
   assert.match(content, /doctor/i, "Must mention doctor diagnostic commands");
-  assert.match(content, /dashboard/i, "Must mention dashboard command");
   assert.match(content, /npx skills add/i, "Must document npx skills add installation");
 });
 

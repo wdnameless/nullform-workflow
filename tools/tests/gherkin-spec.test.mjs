@@ -30,7 +30,7 @@ test("parseGherkin: парсит Feature, Scenario, теги и шаги", () =>
       Scenario: Successful login
         Given user has an active account
         When user enters valid password
-        Then user is redirected to dashboard
+        Then user is redirected to home
         And user sees welcome message
   `;
 

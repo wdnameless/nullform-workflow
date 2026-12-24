@@ -31,6 +31,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { MANAGED_START, MANAGED_END, preflightAllConfigs, hashContent, isCommandInPath } from "./installation/config.mjs";
 import { applyHarnessAdapter, prepareHermesActivation } from "./installation/adapters.mjs";
+import { prepareOmpRuntime } from "./installation/omp-runtime.mjs";
 import { validateRootPath, validatePathWithinScope } from './worktree-snapshot.mjs';
 import { CONCRETE_HARNESSES, getDefaultRoot, preflightFilesystemConfinement, readInstallationState, readLocalVersion } from './installation/state.mjs';
 import { acquireDeploymentLock, DeploymentJournal, safeAtomicWrite, getDeploymentJournalPath } from './installation/journal.mjs';
@@ -419,6 +420,8 @@ function installHarness(options = {}) {
 
   try {
     const priorManaged = resolvePriorManaged(userHome, targetRoot, options.managedFiles);
+    const ompRuntime = shouldWriteHome && targetHarnesses.includes("omp")
+      ? prepareOmpRuntime(hostHomes.omp, priorManaged) : [];
     const currentVersion = options.targetVersion || readLocalVersion(REPO_ROOT);
     const storeReused = !Boolean(options.force) && isPreparedStore(targetRoot, currentVersion);
 
@@ -458,6 +461,7 @@ function installHarness(options = {}) {
       });
     }
 
+    for (const [file, content] of ompRuntime) writeAdapter(file, content);
     maybeRunPromptLintBaseline({ selectedHarness, dryRun: options.dryRun, targetRoot, userHome, plan });
     if (isOwnJournal && journal && typeof journal.finalize === "function") {
       journal.endBatch();

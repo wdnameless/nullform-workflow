@@ -104,7 +104,7 @@ function translateParseError(err) {
  * surface instead of two that can drift apart. `quality` needs this for --stack,
  * --changed and --baseline; `workflow` has always worked this way.
  */
-const PASSTHROUGH = { workflow: "workflowArgs", quality: "qualityArgs", pack: "packArgs", ua: "uaArgs" };
+const PASSTHROUGH = { workflow: "workflowArgs", config: "configArgs", quality: "qualityArgs", pack: "packArgs", ua: "uaArgs", runtime: "runtimeArgs", factory: "factoryArgs", floorplan: "floorplanArgs" };
 
 const INIT_COMMANDS = ["init", "inspect", "doctor", "update", "capabilities", "evidence", "setup", "heal"];
 
@@ -127,6 +127,7 @@ function parseTimeoutMs(raw) {
 
 export function parseCliArgs(argv = []) {
   const head = Array.isArray(argv) ? argv[0] : undefined;
+  if (head === "inspect" && argv[1] === "overhead") return { command: "overhead", overheadArgs: argv.slice(2) };
   if (head && Object.prototype.hasOwnProperty.call(PASSTHROUGH, head)) {
     return { command: head, [PASSTHROUGH[head]]: argv.slice(1), help: false };
   }
@@ -999,7 +1000,13 @@ export async function runUpdateCommand(options = {}, deps = {}) {
 
 export async function runWorkflowCommand(workflowArgs = [], deps = {}) {
   const workflowFn = deps.runWorkflowCli || runWorkflowCli;
-  return workflowFn(workflowArgs, { cwd: deps.cwd || process.cwd() });
+  return workflowFn(workflowArgs, {
+    cwd: deps.cwd || process.cwd(),
+    stdout: deps.stdout,
+    stderr: deps.stderr,
+    env: deps.env,
+    userHome: deps.userHome,
+  });
 }
 
 export { getCapabilitiesInfo };
@@ -1026,8 +1033,8 @@ export async function runCapabilitiesCommand(options = {}, deps = {}) {
     output.write(`  - Runtime:  Node.js (zero OMP or Bun requirement)\n`);
     output.write(`  - Commands: ${info.coreWorkflowGates.commands.join(", ")}\n`);
     output.write(`\nAutomated Review Execution:\n`);
-    output.write(`  - Supported: ONLY 'omp' with Bun\n`);
-    output.write(`  - Other 7 adapters: Refuses before dispatch (configuration deployment only)\n`);
+    output.write(`  - Runtime:  Node.js controlled transport (nullform-http-v1; zero OMP or Bun requirement)\n`);
+    output.write(`  - Harnesses: all ${info.automatedReview.supportedHarnesses.length} adapters (requires explicit --admission-policy and credential)\n`);
   }
   return 0;
 }
@@ -1234,7 +1241,13 @@ nullform — NULLFORM WORKFLOW CLI (v${ver})
 Usage:
   nullform setup [--harness <name>] [--yes] [--dry-run] [--json]
   nullform init [options]
+  nullform workflow <on|off|toggle-status|start|check|close|...> [args...]
+  nullform config <show|init|get|set|validate|reset|path> [--global|--project] [--json]
+  nullform factory <start|plan|review|decide|status|stats> [--task <slug>] [--input <file.json>]
+  nullform floorplan <setup|scan|build|refresh|export>
   nullform inspect --harness <name> [--host-home <dir>] [--host-manifest <file>] [--probe]
+  nullform inspect overhead [--render | --input capture.json]
+  nullform runtime [--profile auto|guided|autonomous|strict] [--model provider/id] [--evidence pairs.json] [--dry-run] [-- <omp args>]
   nullform heal [--dry-run] [--json]
   nullform doctor [options]
   nullform update [options]
@@ -1253,7 +1266,8 @@ Commands:
   heal          Diagnose with doctor, apply allow-listed repairs, re-verify (self-healing; --dry-run)
   doctor        Verify installed workflow assets and selected native harness integration
   update        Check npm registry, update global package and re-apply saved installation
-  workflow      Execute core workflow gates (start, suggest, artifact, check, status, close, check-ci, stage-b, metrics)
+  workflow      Enable/disable workflow (on, off, toggle-status) or execute core gates (start, artifact, check, close, check-ci, stage-b, metrics)
+  config        Inspect, initialize, edit, validate, or reset JSON configuration (~/.nullform/config.json & .nullform.json)
   capabilities  Inspect supported configuration adapters, core workflow runtime, and execution boundaries
   quality       Stack-aware static analysis: detect, plan, install, check, baseline (cognitive-complexity ratchet)
   evidence      Report verifiable development quality evidence and historical limitations
@@ -1317,6 +1331,11 @@ Evidence Options:
 /** One table instead of a chain of ifs: adding a command is one row, and the
  * unknown-command path stays a single place. */
 const COMMANDS = {
+  factory: async (o, d) => (await import("../tools/workflow/factory.mjs")).main(o.factoryArgs, d),
+  floorplan: async (o, d) => (await import("../tools/workflow/floorplan.mjs")).main(o.floorplanArgs, d),
+  config: async (o, d) => (await import("../tools/workflow/config.mjs")).runConfigCli(o.configArgs, d),
+  overhead: async (o, d) => (await import("../tools/workflow/runtime.mjs")).overhead(o.overheadArgs, d),
+  runtime: async (o, d) => (await import("../tools/workflow/runtime.mjs")).runtime(o.runtimeArgs, d),
   workflow: (o, d) => runWorkflowCommand(o.workflowArgs, d),
   quality: (o, d) => runQualityCommand(o.qualityArgs, d),
   init: runInit,

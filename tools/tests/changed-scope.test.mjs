@@ -98,6 +98,19 @@ test("findMatchingSuite: direct, stripped and fuzzy candidates", () => {
   }
 });
 
+test("workflow gate chooses the consuming suite ahead of ambiguous substring matches", t => {
+  const { root, cleanup } = makeGitRepo();
+  t.after(cleanup);
+  const suites = join(root, "tools/tests");
+  mkdirSync(suites, { recursive: true });
+  for (const name of ["task-completion", "workflow-operations", "workflow-route", "a-route-other"]) {
+    writeFileSync(join(suites, `${name}.test.mjs`), "");
+  }
+  assert.equal(findMatchingSuite(root, "tools/workflow/claims.mjs"), "tools/tests/task-completion.test.mjs");
+  assert.equal(findMatchingSuite(root, "tools/workflow/compare.mjs"), "tools/tests/workflow-operations.test.mjs");
+  assert.equal(findMatchingSuite(root, "tools/workflow/route.mjs"), "tools/tests/workflow-route.test.mjs");
+});
+
 test("filterCandidateFiles: keeps sources, drops tests and missing", () => {
   const { root, cleanup } = makeGitRepo();
   try {

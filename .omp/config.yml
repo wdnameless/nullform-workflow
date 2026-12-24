@@ -1,0 +1,9 @@
+skills:
+  includeSkills:
+    - ccc
+    - gortex
+    - nullform-workflow-full
+    - codebase-design
+    - systematic-debugging
+    - test-driven-development
+    - requesting-code-review

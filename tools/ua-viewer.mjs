@@ -236,8 +236,6 @@ export function defaultExtract(tgz, destDir) {
 }
 /**
  * Запустить viewer и вернуть {url, child} — резолвится на анонсе URL,
- * ребёнок при этом продолжает работать. Используют и CLI serve, и встройка
- * в дашборд: попытка npx-remote, при отказе — curl+распаковка+node напрямую.
  */
 export function startViewerProcess({ root, port, spawnFn = spawn, stdout = null, stderr = null, open = false, openFn = null, downloadFn = defaultDownload, extractFn = defaultExtract, hashFn = sha256File }) {
   const output = stdout;

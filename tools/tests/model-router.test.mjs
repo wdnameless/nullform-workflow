@@ -120,11 +120,6 @@ test("resolveCategory: resolves primary model and respects role mappings", () =>
     model: "gpt-4o-mini",
     effort: "low",
   });
-  assert.deepEqual(resolveCategory("sonic", modelsYml), {
-    provider: "my-provider",
-    model: "gpt-4o-mini",
-    effort: "low",
-  });
 });
 
 test("resolveCategory: walks chain, skips unavailable models, stops on exhaustion without silent substitution", () => {

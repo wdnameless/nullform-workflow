@@ -9,15 +9,14 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { generateMutants } from "./mutation-test.mjs";
-import { gitRevParse, resolveBaseRef, gitDiff, getChangedFiles, getChangedLines, findMatchingSuite, filterCandidateFiles, resolveRoot } from "./changed-scope.mjs";
+import { requiredGateBase, gitRevParse, resolveBaseRef, gitDiff, getChangedFiles, getChangedLines, findMatchingSuite, filterCandidateFiles, resolveRoot } from "./changed-scope.mjs";
 export { gitRevParse, resolveBaseRef, gitDiff, getChangedFiles, getChangedLines, findMatchingSuite, filterCandidateFiles, resolveRoot };
 
-export function parseCliArgs(argv = process.argv.slice(2)) {
+export function parseCliArgs(argv = process.argv.slice(2), { strict = false } = {}) {
   const { values } = parseArgs({
     args: argv,
     options: {
@@ -31,7 +30,7 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
       suites: { type: "string", default: "tools/tests" },
       help: { type: "boolean", short: "h", default: false },
     },
-    strict: false,
+    strict,
   });
   return {
     base: values.base ?? null,
@@ -173,66 +172,35 @@ export function changedLinesCovered(uncovered, changedLines = []) {
   return coverageStats(covered, total, coveredList, uncoveredList);
 }
 
-export function mutantsOnLines(root, target, changedLines) {
-  try {
-    return mutantsOnLinesSync(root, target, changedLines);
-  } catch {
-    return -1;
-  }
-}
-
-function mutantsOnLinesSync(root, target, changedLines) {
-  const source = readFileSync(join(root, target), "utf8");
-  return generateMutants(source, { maxMutants: 1, onlyLines: changedLines }).length;
-}
-
 export function runFileCoverage(root, target, flags, baseRef) {
+  const inconclusive = reason => ({ target, passed: false, status: "INCONCLUSIVE", reason });
+  const changedLines = baseRef ? getChangedLines(root, baseRef, flags.head, target) : null;
+  if (baseRef && !changedLines) return inconclusive("changed lines unavailable");
+  if (changedLines?.length === 0) return { target, status: "SKIPPED", passed: false, reason: "no added lines" };
   const suite = findMatchingSuite(root, target, flags?.suites || "tools/tests");
-  const changedLines = baseRef
-    ? getChangedLines(root, baseRef, flags.head, target) || []
-    : [];
-
-  if (!suite) {
-    if (changedLines.length === 0) {
-      console.log(`coverage-changed: ${target} has no matching suite, but 0 changed lines. PASS.`);
-      return { passed: true, percent: 100, target, stats: { covered: 0, total: 0, percent: 100 } };
-    }
-    // Дельта без исполняемого кода (импорты/реэкспорты/комментарии): мутатору нечего
-    // ломать — покрытие неприменимо. Явный PASS с причиной, не молчаливый пропуск.
-    const mutants = mutantsOnLines(root, target, changedLines);
-    if (mutants === 0) {
-      console.log(`coverage-changed: ${target} changed lines hold no mutable code (imports/re-exports). PASS (n/a).`);
-      return { passed: true, percent: 100, target, stats: { covered: 0, total: 0, percent: 100 }, naReason: "no mutable code" };
-    }
-    console.error(`coverage-changed: no matching test suite found for ${target} (${changedLines.length} changed lines).`);
-    return { passed: false, percent: 0, target, reason: "no matching test suite found" };
-  }
-
+  if (!suite) return inconclusive("no matching test suite found");
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
   console.log(`\n>>> Running coverage for ${target} via suite ${suite}`);
   const res = spawnSync(process.execPath, ["--test", "--experimental-test-coverage", suite], {
     cwd: root,
     encoding: "utf8",
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024,
+    env,
   });
+  if (res.error || res.status !== 0) return inconclusive("test suite failed or did not run");
 
   const output = (res.stdout || "") + "\n" + (res.stderr || "");
   const report = parseCoverageReport(output);
   const fileCov = findFileCoverage(report, target);
 
-  if (!fileCov) {
-    if (changedLines.length === 0) {
-      return { passed: true, percent: 100, target, stats: { covered: 0, total: 0, percent: 100 } };
-    }
-    console.error(`coverage-changed: ${target} not reported in coverage output for suite ${suite}.`);
-    return { passed: false, percent: 0, target, reason: "file not loaded in test suite" };
+  if (!fileCov) return inconclusive("file not loaded in test suite");
+  if (!changedLines) {
+    const percent = fileCov.linePercent;
+    const passed = percent >= flags.threshold;
+    return { target, percent, passed, status: passed ? "PASS" : "FAIL" };
   }
-
-  if (changedLines.length === 0) {
-    console.log(`coverage-changed: ${target} — no changed lines to evaluate (file line%: ${fileCov.linePercent}%). PASS.`);
-    return { passed: true, percent: 100, target, stats: { covered: 0, total: 0, percent: 100 } };
-  }
-
   const stats = changedLinesCovered(fileCov.uncoveredLines, changedLines);
   const passed = stats.percent >= flags.threshold;
 
@@ -246,52 +214,11 @@ export function runFileCoverage(root, target, flags, baseRef) {
     }
   }
 
-  return { passed, percent: stats.percent, target, stats };
-}
-
-function collectRawFiles(flags, root = resolveRoot(flags?.root)) {
-  if (flags.files) {
-    return { rawFiles: flags.files.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean),
-      baseRef: flags.base ? resolveBaseRef(root, flags.base) : null };
-  }
-  const baseRef = resolveBaseRef(root, flags.base);
-  if (!baseRef) {
-    console.log("coverage-changed: no base ref resolvable; skipping coverage gate.");
-    process.exit(0);
-  }
-  console.log(`coverage-changed: computing changed files vs ${baseRef}...${flags.head}`);
-  const diff = getChangedFiles(root, baseRef, flags.head);
-  if (diff === null) {
-    console.log("coverage-changed: git diff failed or unavailable; skipping coverage gate.");
-    process.exit(0);
-  }
-  return { rawFiles: diff, baseRef };
-}
-
-function capTargets(candidateFiles, maxFiles) {
-  if (candidateFiles.length <= maxFiles) return candidateFiles;
-  console.log(`coverage-changed: runtime ceiling reached — capping to first ${maxFiles} of ${candidateFiles.length} files.`);
-  return candidateFiles.slice(0, maxFiles);
-}
-
-function reportAggregate(targets, passedFiles, failedFiles, threshold) {
-  console.log("\n============================================================");
-  console.log("                COVERAGE GATE AGGREGATE RESULT              ");
-  console.log("============================================================");
-  console.log(`Passed files: ${passedFiles.length}/${targets.length}`);
-  if (failedFiles.length === 0) {
-    console.log("All evaluated files passed coverage threshold.");
-    process.exit(0);
-  }
-  console.error(`Failed files: ${failedFiles.length}/${targets.length}`);
-  for (const f of failedFiles) {
-    console.error(`  FAIL: ${f.target} (${f.reason || `coverage ${f.percent}% < ${threshold}%`})`);
-  }
-  process.exit(1);
+  return { passed, percent: stats.percent, target, stats, status: passed ? "PASS" : "FAIL" };
 }
 
 export function main() {
-  const flags = parseCliArgs();
+  const flags = parseCliArgs(process.argv.slice(2), { strict: true });
 
   if (flags.help) {
     console.log(`Usage: node tools/coverage-changed.mjs [options]
@@ -311,43 +238,35 @@ Options:
   }
 
   const root = resolveRoot(flags.root);
-  const { rawFiles, baseRef } = collectRawFiles(flags, root);
-
-  const candidateFiles = filterCandidateFiles(root, rawFiles);
-  if (candidateFiles.length === 0) {
-    console.log("coverage-changed: no changed *.mjs source files detected. Coverage gate PASS (fast exit).");
-    process.exit(0);
+  if (!Number.isSafeInteger(flags.maxFiles) || flags.maxFiles < 1 ||
+      !Number.isFinite(flags.threshold) || flags.threshold < 0 || flags.threshold > 100) throw new Error("invalid coverage budget");
+  const explicit = flags.files !== null;
+  const baseRef = explicit && !flags.base ? null : requiredGateBase(root, flags.base);
+  const raw = explicit ? flags.files.split(/[,\s]+/).filter(Boolean) : getChangedFiles(root, baseRef, flags.head);
+  if (!raw) throw new Error("git diff failed");
+  if (explicit && raw.some(f => f.endsWith(".mjs") && !existsSync(join(root, f)))) throw new Error("explicit file missing");
+  const targets = [...new Set(filterCandidateFiles(root, raw))];
+  if (targets.length > flags.maxFiles) throw new Error("over --max-files limit; refusing partial coverage");
+  if (flags.dryRun || !targets.length) {
+    console.log(`coverage-changed: status=SKIPPED ${flags.dryRun ? "dry-run" : "no candidates"} ${targets.join(", ")}`);
+    return 0;
   }
-
-  // ponytail: cap first 10 files to keep CI bounded | ceiling: 10 files | upgrade: parallel sharded matrix
-  const targets = capTargets(candidateFiles, flags.maxFiles || 10);
-
-  console.log(`coverage-changed: evaluating ${targets.length} file(s) (threshold=${flags.threshold}%):`);
-  for (const t of targets) {
-    console.log(`  - ${t}`);
-  }
-
-  if (flags.dryRun) {
-    console.log("coverage-changed: dry-run complete.");
-    process.exit(0);
-  }
-
-  const failedFiles = [];
-  const passedFiles = [];
-
+  const statuses = new Set();
   for (const target of targets) {
     const result = runFileCoverage(root, target, flags, baseRef);
-    if (result.passed) {
-      passedFiles.push(target);
-    } else {
-      failedFiles.push(result);
-    }
+    statuses.add(result.status);
+    console.log(`${target}: ${result.status} ${result.reason ?? `${result.percent}%`}`);
   }
-
-  reportAggregate(targets, passedFiles, failedFiles, flags.threshold);
+  const status = ["FAIL", "INCONCLUSIVE", "PASS", "SKIPPED"].find(s => statuses.has(s));
+  console.log(`coverage-changed: status=${status}`);
+  return status === "PASS" || status === "SKIPPED" ? 0 : 1;
 }
 
 const isDirectRun = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isDirectRun) {
-  main();
+  try { process.exitCode = main(); }
+  catch (error) {
+    console.error(`coverage-changed: status=INCONCLUSIVE ${error.message}`);
+    process.exitCode = 1;
+  }
 }

@@ -14,7 +14,6 @@ Test suite and regression verification harness for the `tools/` CLI toolchain, w
   - `review` (8): `review-evidence`, `review-integrity`, `review-arbitration`, `review-budget`, `review-controlled-http`, `review-boundaries`, `reviewer-modes`, `cross-model`.
   - `bench` & `benchmark` (4): `benchmark`, `benchmark-integration`, `bench-optimizer`, `bench-budget-matrix` (plus `p-bench` and Bun TS runner `bench-session-runner.test.ts`).
   - `ci-gate` & `verification` (11): `changed-scope`, `clone-coverage`, `coverage-changed`, `mutation-test`, `cfr-report`, `lead-time`, `model-router`, `gate-counter`, `perf-gate`, `verify-matrix`, `manifest-verify` (alongside `sync-manifest-coverage`). All direct-import their tested modules; `coverage-changed` and `harness-probe` additionally import `../../bin/nullform.mjs` to exercise the CLI↔gate interface.
-  - `dashboard` (5): `dashboard`, `dashboard-lifecycle`, `dashboard-sketch`, `dashboard-autoreview`, `dashboard-run`.
   - `doctor` (5): `doctor`, `dependency-doctor`, `skills-doctor`, `cache-doctor`, `worktree-doctor`.
   - `install` & `setup` (5): `install-harness`, `install-skills-assets`, `install-guard`, `install-smoke-r02`, `paseo-install`.
   - `ap` (4): `ap-discipline`, `ap-ops`, `ap-run`, `ap-gates` (governance, execution, and protocol gates).
@@ -35,7 +34,7 @@ Test suite and regression verification harness for the `tools/` CLI toolchain, w
 1. **Runner Discovery**: Test runner executes suites via `node --test tools/tests/*.test.mjs` (`bench-session-runner.test.ts` via Bun, `test_session_cost.py` via Python). Top-level scripts (`verify.ps1`, `verify.sh`, `tools/verify.mjs`) route test execution through `test-lens.mjs` for structured output filtering.
 2. **Sandbox Provisioning**: Tests allocate isolated working directories via `createTempDir()` or `mkdtempSync`; git-dependent tests call `createGitRepo()` to create pristine scratch repositories.
 3. **Execution**:
-   - *In-Process Unit Tests*: Direct imports and functional execution of pure-logic modules (`workflow.mjs`, `review/evidence.mjs`, `installation/config.mjs`, `dashboard.mjs`, `doctor.mjs`).
+   - *In-Process Unit Tests*: Direct imports and functional execution of pure-logic modules (`workflow.mjs`, `review/evidence.mjs`, `installation/config.mjs`, `doctor.mjs`).
    - *Subprocess Acceptance*: Out-of-process invocation via `spawnSync(process.execPath, [script, ...args], { cwd, env })` with isolated environment variables.
 4. **Fixture Ingestion**: Tests load static datasets from `fixtures/cache/` or `fixtures/jev/`, or invoke `./fixtures/review-execution.mjs` to stage mock evidence trees.
 5. **Assertion & Teardown**: Strict validation using `node:assert/strict` (`equal`, `deepEqual`, `match`, `throws`); scratch directories and test fixtures are unlinked in `finally` blocks or abandoned to OS temp cleanup.
@@ -45,7 +44,6 @@ Test suite and regression verification harness for the `tools/` CLI toolchain, w
   - `tools/workflow.mjs`: Workflow transitions, artifact contracts, and phase gates (`cmdStart`, `cmdArtifact`, `cmdCheck`, `cmdEscalate`, `cmdClose`, `cmdCheckCi`).
   - `tools/review/evidence.mjs`: Review evidence creation, integrity checks, and Stage B verification envelopes.
   - `tools/install-harness.mjs` & `tools/installation/` modules (`config.mjs`, `state.mjs`, `profiles.mjs`): Multi-harness deployment, config patching, and migration state.
-  - `tools/dashboard.mjs`: Aggregated dashboard data presentation and autoreview verification status.
   - `tools/jev-assist.mjs`: Rubric scoring and LLM evaluation parsing.
   - `tools/doctor.mjs` & `tools/cost-snapshot.mjs`: Platform diagnostics, dependency verification, and token cost snapshots.
 - **Support & Fixture Infrastructure**:

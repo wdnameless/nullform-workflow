@@ -4,12 +4,6 @@
  * Understand-Anything (Egonex-AI, MIT): `.ua/knowledge-graph.json` или legacy
  * `.understand-anything/knowledge-graph.json` анализируемого проекта.
  *
- * Почему адаптер, а не замена: UA-дашборд требует pnpm/React-сборку, Node 22+ и
- * LLM-пайплайн с токенами — это несовместимо с zero-dep stdlib дашбордом,
- * офлайн-работой и статическим fallback. А JSON-контракт графа (version,
- * project, nodes, edges, layers, tour) — открытый, и его слои/тур/саммари
- * проецируются на наши модули без единой зависимости.
- *
  * Никогда не бросает: отсутствие, мусор или перевес файла дают {found:false}.
  * Пути графа — релятивные, как files[].name у scanModules; `..`/абсолютные
  * отбрасываются здесь, а не у вызывающего.

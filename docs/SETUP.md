@@ -103,6 +103,9 @@ nullform init --harness cursor --project-root . --yes
 Дымовой тест workflow (60 секунд, в любом каталоге):
 
 ```bash
+nullform config show              # проверить активную JSON-конфигурацию
+nullform workflow off --project   # выключить workflow для проекта
+nullform workflow on --project    # включить обратно
 nullform workflow start --tier T1 --task "Проверить установку"
 nullform workflow artifact --kind recon --detail "Файлы: нет; проверка: команды отвечают."
 nullform workflow check     # должно быть COMPLETE
@@ -122,7 +125,7 @@ node --test tools/tests/*.test.mjs
 ```
 
 Локальный bin вместо глобального: `node bin/nullform.mjs <команда>`.
-Dashboard из исходников: `node tools/dashboard.mjs --url`.
+Прогресс — в клиенте. Для карты архитектуры попросите агента собрать и экспортировать Floorplan по `core/FACTORY.md`.
 
 ---
 

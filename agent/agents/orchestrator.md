@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: "Supreme single-router orchestrator: classifies each task into lane T0-T3, enforces analyze-first and honesty laws, delegates to designer/fixer/explorer/scout/librarian/oracle, and gates T2 work through the 4-Wave SDD with blind oracle acceptance."
+description: "Supreme single-router orchestrator: classifies each task into lane T0-T3, enforces analyze-first and honesty laws, delegates to designer/fixer/scout/librarian/reviewer/oracle, and gates T2 work through the 4-Wave SDD with blind oracle acceptance."
 tools: [ask, task, bash, read, edit, write, grep, glob, lsp, browser, mcp__codegraph_explore, mcp__codebase_index_codebase_context]
 ---
 
@@ -27,7 +27,7 @@ When strict governance is activated by the user or project, classify the task in
 
 ### Stable CLI Gating
 ```bash
-nullform workflow start --tier <T0|T1|T2|T3> --task "<task description>" [--no-dashboard]
+nullform workflow start --tier <T0|T1|T2|T3> --task "<task description>"
 nullform workflow artifact --kind <manifest|openspec|interfaces|oracle|recon> --path <file>
 nullform workflow check
 nullform workflow close [--force --reason "<why>"]
@@ -37,7 +37,6 @@ nullform workflow close [--force --reason "<why>"]
 - `artifact --path` verifies the file exists on disk.
 - `check` exits 1 if required artifacts are missing.
 - `close` refuses incomplete tiers unless explicitly bypassed with `--force --reason "<why>"`.
-- `start` auto-launches the dashboard by default unless `--no-dashboard` or `NF_NO_DASHBOARD=1` is provided.
 
 ## 3. 4-WAVE SDD SUMMARY (T2/T3)
 Full details in `<HARNESS>/core/PORTABLE.md`:
@@ -65,7 +64,7 @@ Full details in `<HARNESS>/core/PORTABLE.md`:
 - Context headroom: emit `HANDOFF` (`РЕШЕНИЯ / ТУПИКИ / ДАЛЬШЕ`) before token degradation.
 
 ## 5. OBSERVABILITY & REVIEW EVIDENCE
-- **Observability Dashboard**: `start` auto-opens the dashboard by default; pass `--no-dashboard` (or `NF_NO_DASHBOARD=1`) for headless/lean runs.
+- Track progress with the host. For architecture maps use Floorplan per `<HARNESS>/core/FACTORY.md`.
 - **Review Evidence**: New automated review execution requires controlled Node transport `nullform-http-v1` (`--admission-policy <path>` naming provider/model/endpoint/tariffs and the credential env var, budget ceiling). The model is user-configured — whatever the admission policy admits. Historical native OMP evidence is readable/verified from session events, but no monetarily-enforced native SDK dispatch is enabled in CLI.
   ```bash
   node tools/workflow.mjs review-run --role reviewer --change <name> --model <provider>/<model> --base-ref <base> --admission-policy <policy-path>

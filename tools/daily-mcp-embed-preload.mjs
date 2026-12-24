@@ -27,7 +27,7 @@ function parseRpm(value) {
 }
 
 /** True iff this fetch would hit a Google generative-language embedding endpoint. */
-export function isGoogleEmbeddingRequest(input, init = undefined) {
+export function isGoogleEmbeddingRequest(input, _init = undefined) {
   let raw;
   if (typeof input === 'string' || input instanceof URL) raw = String(input);
   else if (input && typeof input === 'object' && typeof input.url === 'string') raw = input.url;

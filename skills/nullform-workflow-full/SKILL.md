@@ -39,7 +39,7 @@ When active, lead with the lane verdict as the first line of responses:
 
 ## 2. STABLE CLI COMMANDS
 ```bash
-nullform workflow start --tier T2 --task "<task description>" [--no-dashboard]
+nullform workflow start --tier T2 --task "<task description>"
 nullform workflow artifact --kind manifest --path openspec/changes/<name>/manifest.md
 nullform workflow artifact --kind openspec --path openspec/changes/<name>
 nullform workflow artifact --kind interfaces --path openspec/changes/<name>/interfaces.md

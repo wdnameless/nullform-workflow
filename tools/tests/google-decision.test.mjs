@@ -29,7 +29,7 @@ function runBun(t, body) {
     "function fetchReturning(payload, counter) {",
     "  return async () => { if (counter) counter.n++; if (typeof payload === 'string') return { ok: true, json: async () => ({ answers: {} }) }; return { ok: true, json: async () => ({ answers: { skill: { choice: payload.skill, confidence: payload.confidence, probabilities: {} } } }) }; };",
     "}",
-    "const TASK = 'please refactor the dashboard collectors module structure';",
+    "const TASK = 'please refactor the workflow module structure';",
     "async function runOnce(options, pi, ctx) {",
     "  const ext = createGoogleDecisionExtension(options);",
     "  await ext(pi);",

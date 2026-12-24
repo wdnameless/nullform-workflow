@@ -128,7 +128,6 @@ export async function runVerifyProfile(ctx) {
         "designer",
         "oracle",
         "librarian",
-        "explorer",
         "reviewer",
       ];
       const agentsDir = join(agentDir, "agents");
@@ -142,7 +141,7 @@ export async function runVerifyProfile(ctx) {
       if (missing.length) {
         throw new Error(`missing required roles: ${missing.join(", ")}`);
       }
-      return `${present.length} roles, all required roles present (${required.length} required; sonic is our optional fork)`;
+      return `${present.length} roles, all required roles present (${required.length} required)`;
     })
   );
 

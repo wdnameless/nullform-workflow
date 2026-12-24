@@ -89,22 +89,23 @@ Terms used in this NULLFORM WORKFLOW harness. Definitions say what a term
 - **Orchestrator** — the single router. Classifies, plans, schedules, reconciles,
   verifies. Does not write project code on T2+.
 - **Specialist** — a delegated role with one lane of work.
-- **Shipped role** — a role definition the repo distributes in `agent/agents/`. Eight
-  of them: `orchestrator`, `designer`, `fixer`, `oracle`, `librarian`, `explorer`,
-  `reviewer`, `sonic`.
+- **Shipped role** — a role definition the repo distributes in `agent/agents/`. Six
+  of them: `orchestrator`, `designer`, `fixer`, `oracle`, `librarian`, `reviewer`.
 - **Built-in role** — a role OMP itself provides: `scout`, `task`,
-  `security-reviewer`. Never shipped and never forked — the harness installs and
-  updates it, so taking it from the built-in set keeps it current and drift-free.
+  `security-reviewer`, `sonic`. Never shipped and never forked — the harness installs
+  and updates it, so taking it from the built-in set keeps it current and drift-free.
+  The harness dispatches only built-in `scout`; built-in `sonic`/`security-reviewer`
+  are never dispatched (mechanical edits go to `fixer` on the `smol` tier, security
+  review is a `reviewer` lens).
 - **Forked agent** — our `agent/agents/<name>.md` that overrides a built-in role of
-  the same name (`reviewer`, `sonic` today). Override is by filename, first-wins;
+  the same name (`reviewer` today). Override is by filename, first-wins;
   OMP has no `extends`, so a fork must be re-based on the built-in body whenever the
   built-in changes. Drift is reported by the `agents-drift` check in
   `tools/doctor.mjs` (warn, never fail). Distinct from a *built-in role*, which we
   do not carry at all.
-- **Writer role** — a specialist permitted to edit files (`fixer`, `designer`,
-  `sonic`).
-- **Read-only role** — a specialist that never edits (`explorer`, `librarian`,
-  `reviewer`, `oracle`; built-in `scout`).
+- **Writer role** — a specialist permitted to edit files (`fixer`, `designer`).
+- **Read-only role** — a specialist that never edits (`librarian`, `reviewer`,
+  `oracle`; built-in `scout`).
 - **Reviewer** — the read-only implementation review specialist. Inspects diffs and consuming-side dispatch points, evaluating correctness, security, cross-boundary routing, and simplest solution (Ponytail/Lean delete-list for Stage B). Distinct from `oracle`.
 - **Oracle role** — the read-only acceptance specialist. Judges completed work in Wave 4 blind to plans and specs, evaluating strictly the requirements manifest (`manifest.md`) and running product/runtime. Distinct from `reviewer`.
 - **Fleet** — the set of specialists dispatched for a task.
@@ -203,7 +204,8 @@ Terms used in this NULLFORM WORKFLOW harness. Definitions say what a term
 - **Memory cadence** — `tools/memory-cadence.mjs`. Enforces a regular maintenance cadence (default 7 days) over the Hindsight long-term memory bank, tracking last review timestamps and checking configuration freshness.
 - **Mutation testing** — `tools/mutation-test.mjs`. Evaluates test suite quality by injecting deliberate AST/syntax mutations (comparison flips, boolean flips, operator inversions, boundary shifts) into target source files and measuring the percentage of killed mutants.
 - **Gherkin spec** — `tools/gherkin-spec.mjs`. Parses, validates, and lints executable BDD specifications (Given/When/Then scenarios) in `.feature` files and Markdown code blocks, ensuring acceptance criteria are unambiguous and verifiable.
-- **Engineering dashboard** — `tools/dashboard.mjs`. Live HTTP view of task stages, counts, module topology, git file metadata and event status. Session message bodies, tool arguments and patch contents are not served; `/api/diff` returns line counts. Runtime file: `.workflow/dashboard.json` (port/pid); static fallback: `.workflow/dashboard.html`.
+- **Factory receipt** — a specific reviewed product snapshot awaiting an explicit human decision. Only accepted lessons are recalled.
+- **Floorplan** — local architecture map and exported HTML. Progress belongs to the host, not the map.
 - **CI evidence gate** — `workflow.mjs check-ci`: a PR declares one `workflow:T0..T3` label; T2/T3 PRs must commit a change under `openspec/changes/<id>/` with a manifest, proposal, tasks, specs, interfaces and positive acceptance evidence. It does not consume local `.workflow/state.json`.
 - **Feature workspace** — private detached Git worktree/index allocated by `nullform workflow workspace --feature SLUG` for exactly one writer, based on committed integration HEAD (not unsaved prerequisites). Duplicate allocation refuses rather than granting a second writer reuse.
 - **Integration branch** — the recorded final branch where one parent integrator combines clean committed feature work via `nullform workflow integrate --feature SLUG`. Distinct from a shared physical checkout; dirty target refuses without stash and native conflicts remain for manual resolution.

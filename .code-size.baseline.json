@@ -21,18 +21,6 @@
       "lines": 719,
       "reason": ""
     },
-    "tools/dashboard-collectors.mjs": {
-      "lines": 1704,
-      "reason": "G4 by evidence chain; trajectory loop detection; hud-status contract emitted from values already computed; UA enrichment seam (2026-12-05): thin readUaGraph wiring, voting lives in ua-graph.mjs"
-    },
-    "tools/dashboard-ui.mjs": {
-      "lines": 1364,
-      "reason": "S2 dashboard-family refactor (2026-11-04): arch client JS extracted"
-    },
-    "tools/dashboard.mjs": {
-      "lines": 1118,
-      "reason": "Autopilot parity (R12): embedSnapshot + detectCollision + isOwnServer helpers"
-    },
     "tools/doctor-checks.mjs": {
       "lines": 981,
       "reason": "audit fix (2026-11-15): stale-install message names the remedy"
@@ -47,11 +35,7 @@
     },
     "tools/tests/benchmark.test.mjs": {
       "lines": 1102,
-      "reason": "S2 dashboard-family refactor (2026-11-04): split R02/R03 tests into benchmark-integration.test.mjs"
-    },
-    "tools/tests/dashboard.test.mjs": {
-      "lines": 1246,
-      "reason": "S2 dashboard-family refactor (2026-11-04): split run view tests into dashboard-run.test.mjs"
+      "reason": "Split R02/R03 tests into benchmark-integration.test.mjs"
     },
     "tools/tests/doctor.test.mjs": {
       "lines": 1541,
@@ -78,8 +62,20 @@
       "reason": "split #16 (2026-11-04) + adoption B2 experience fresh cue/lesson/evidence validation (2026-11-05) + audit fix (2026-11-15): single state reader, corrupt-state quarantine, change-scope + skip_specs helpers"
     },
     "tools/review/evidence.mjs": {
-      "lines": 738,
-      "reason": "product-command goes through the gatekeeper pre-call authorization + audit fix (2026-11-15): unknown tier refused instead of ok:true; legacy marker requires a stated reason + unknown-tier rejection and legacy-marker reason check (2026-11-15)"
+      "lines": 771,
+      "reason": "e38ae11: session-intent review evidence binding + legacy-acceptance bypass removal"
+    },
+    "tools/tests/review-integrity.test.mjs": {
+      "lines": 808,
+      "reason": "e38ae11: pre-existing comprehensive review integrity regression suite"
+    },
+    "tools/tests/review-session-intent.test.mjs": {
+      "lines": 825,
+      "reason": "e38ae11: pre-existing session-intent evidence regression suite"
+    },
+    "tools/tests/task-completion.test.mjs": {
+      "lines": 724,
+      "reason": "e38ae11: pre-existing terminal task completion regression suite"
     }
   },
   "functions": {
@@ -132,33 +128,19 @@
       "line": 505,
       "reason": ""
     },
-    "tools/dashboard-collectors.mjs:collectRunState": {
-      "lines": 160,
-      "file": "tools/dashboard-collectors.mjs",
-      "name": "collectRunState",
-      "line": 647,
-      "reason": ""
-    },
-    "tools/dashboard.mjs:sanitizeHttpState": {
-      "lines": 395,
-      "file": "tools/dashboard.mjs",
-      "name": "sanitizeHttpState",
-      "line": 173,
-      "reason": ""
-    },
-    "tools/dashboard.mjs:main": {
-      "lines": 139,
-      "file": "tools/dashboard.mjs",
-      "name": "main",
-      "line": 964,
-      "reason": ""
-    },
     "tools/oracle-model.mjs:run": {
       "lines": 210,
       "file": "tools/oracle-model.mjs",
       "name": "run",
       "line": 570,
       "reason": ""
+    },
+    "tools/review/session-intent.mjs:analyzeSessionEvents": {
+      "lines": 231,
+      "file": "tools/review/session-intent.mjs",
+      "name": "analyzeSessionEvents",
+      "line": 285,
+      "reason": "e38ae11: pre-existing session event signal analyzer"
     },
     "tools/return-contract.mjs:validateReturnContract": {
       "lines": 220,

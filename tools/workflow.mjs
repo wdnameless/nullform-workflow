@@ -36,8 +36,8 @@
  * Zero dependencies. Node 18+ / Bun.
  */
 import { readFileSync, existsSync, statSync, readdirSync, realpathSync } from "node:fs";
-import { spawnSync, execFileSync } from "node:child_process";
-import { join, dirname } from "node:path";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { readJsonlSafe } from "./session-log.mjs";
 import { isWorkflowPath, isInsideGitRepo, getPorcelainEntries } from "./workflow-shared.mjs";
 export { isWorkflowPath, isInsideGitRepo, getPorcelainEntries } from "./workflow-shared.mjs";
@@ -45,12 +45,23 @@ import { isPathInsideRoot, isRealPathInsideRoot } from "./worktree-snapshot.mjs"
 import { printWorkflowHelp as printCoreWorkflowHelp } from "./installation/capabilities.mjs";
 import { runWorkspaceCommand } from "./workflow/workspaces.mjs";
 import { runClaimCommand } from "./workflow/claims.mjs";
+import { runOperation } from "./workflow/operations.mjs";
+import { runToggleCommand } from "./workflow/toggle.mjs";
 import { doctorLite } from "./doctor-lite.mjs";
 import { releaseHeldReservation } from "./review/budget.mjs";
 import { cmdArtifact as recordArtifact } from "./workflow/artifact.mjs";
 import { recordGate } from "./gate-counter.mjs";
 function printWorkflowHelp() {
   printCoreWorkflowHelp();
+  console.log("  on [--global|--project] [--json]                 enable Nullform Workflow (restores harness adapter)");
+  console.log("  off [--global|--project] [--json]                disable Nullform Workflow (switches harness adapter to stub)");
+  console.log("  toggle-status [--json]                           show whether Nullform Workflow is ON or OFF");
+  console.log("  daily --task ID [--domain ui|audit] [--execute]  preview or start a fresh goal session");
+  console.log("  report-failure --task ID --token TOKEN --kind regression|oracle-reject|spec-error --requirement R01");
+  console.log("  route --input PLAN.json [--limit N] [--budget N] [--no-graph]");
+  console.log("  remember --task ID --project SLUG --decision TEXT [--send --config OPERATOR.json]");
+  console.log("  improve --input TRUSTED.json [--audit | --execute]");
+  console.log("  compare --input PAIRS.json");
   console.log("  review-run: --admission-policy PATH runs the controlled Node transport; --dry-run reads policy/ledger read-only; --resume-session DIR imports exact evidence.");
   console.log("  brief: --rounds N (default 2, max 5) --manifest PATH [--brief TEXT|PATH] runs interactive briefing rounds.");
   console.log("  settle: --change <name> --yes removes change worktree and branch after acceptance.");
@@ -90,7 +101,6 @@ import {
   refuseOnCorruptState,
   stateCorruption,
   save,
-  refreshSnapshot,
   assertWorkflowDirOwned,
   appendMetric,
   readMetricsRaw,
@@ -129,54 +139,6 @@ function parse(argv) {
   }
   return o;
 }
-
-/**
- * Start or reuse the dashboard and report only the URL verified by its own HTTP health
- * probe. Reading dashboard.json here used to publish a stale or hung server's address.
- *
- * R08: the outcome is never silent. Either a live URL is printed, or an explicit
- * "unavailable (<reason>)" line names why. Observability stays best-effort and never
- * changes the workflow command's exit code.
- */
-function autoOpenDashboard(root, flags) {
-  if (flags && flags["no-dashboard"]) {
-    console.log("  dashboard: disabled (--no-dashboard)");
-    return { live: false, reason: "disabled" };
-  }
-  if (process.env.NF_NO_DASHBOARD === "1") {
-    console.log("  dashboard: disabled (NF_NO_DASHBOARD=1)");
-    return { live: false, reason: "disabled" };
-  }
-  const dash = join(dirname(fileURLToPath(import.meta.url)), "dashboard.mjs");
-  if (!existsSync(dash)) {
-    console.error("  dashboard: unavailable (dashboard.mjs missing from this installation)");
-    return { live: false, reason: "missing-dashboard-module" };
-  }
-  const result = spawnSync(process.execPath, [dash, "--ensure", "--root", root], {
-    encoding: "utf8",
-    timeout: 35000,
-    windowsHide: true,
-  });
-  const url = result.status === 0
-    ? result.stdout.match(/Дашборд: (http:\/\/(?:localhost|127\.0\.0\.1):\d+)/)?.[1]
-    : null;
-  if (!url) {
-    const reason = result.error?.code === "ETIMEDOUT"
-      ? "probe timed out"
-      : result.signal
-        ? `terminated by ${result.signal}`
-        : (result.stderr.trim().split("\n")[0] || "server did not report a live URL");
-    console.error(`  dashboard: unavailable (${reason})`);
-    return { live: false, reason };
-  }
-  if (process.env.PASEO_AGENT_ID || process.env.PASEO_HOME || process.env.PASEO_CLI) {
-    console.log(`  dashboard: ${url} — открой во вкладке Paseo: browser_new_tab("${url}")`);
-  } else {
-    console.log(`  dashboard: ${url} (сервер запущен, открывается в браузере)`);
-  }
-  return { live: true, url };
-}
-
 
 const ALLOWED_MODES = ["full", "semi", "interview", "manual"];
 const ALLOWED_DEPTHS = ["strict", "normal", "deep"];
@@ -436,16 +398,11 @@ function cmdCheck(root) {
 }
 
 
-/** Kinds the dashboard colours; anything else is a typo, not a new state. */
 const WAIT_KINDS = ["briefing", "spec", "plan", "design", "action", "stop"];
 
 /**
  * Открыть ожидание пользователя: раунд брифинга, ручной гейт, вопрос перед
  * необратимым шагом, условие остановки.
- *
- * Почему это команда, а не догадка агента: дашборд читает `state.waiting` и по нему
- * останавливает счётчик рабочего времени. Без писателя оранжевое состояние и вычет
- * ожидания были недостижимы — поле читалось и никогда не заполнялось.
  */
 function cmdAsk(root, flags, positional = []) {
   return withStateLock(root, () => {
@@ -997,8 +954,12 @@ export function runWorkflowCli(argv = [], options = {}) {
   const cmd = args._[0];
   let code;
   switch (cmd) {
+    case "on": case "off": case "toggle-status":
+      return runToggleCommand(cmd, argv.slice(1), options);
+    case "route": case "remember": case "improve": case "compare": case "daily":
+      return runOperation(cmd, options.cwd || process.cwd(), argv.slice(1));
     case "workspace": case "integrate": code = runWorkspaceCommand(cmd, root, args.flags, args._.length); break;
-    case "claim": case "release": case "context": case "complete": code = runClaimCommand(cmd, root, args.flags, args._.length); break;
+    case "claim": case "release": case "context": case "complete": case "report-failure": code = runClaimCommand(cmd, root, args.flags, args._.length); break;
     case "start":
       try {
         code = cmdStart(root, args.flags);
@@ -1010,7 +971,6 @@ export function runWorkflowCli(argv = [], options = {}) {
         }
         throw err;
       }
-      if (code === 0 && !options.noDashboard) autoOpenDashboard(root, args.flags);
       break;
     case "suggest":      code = cmdSuggest(args.flags); break;
     case "artifact":     code = cmdArtifact(root, args.flags); break;
@@ -1040,7 +1000,7 @@ export function runWorkflowCli(argv = [], options = {}) {
 
 /* ---------------------------------------------------------------------- exports and main */
 
-export { suggestTier, loadBudgets, DEFAULT_BUDGETS, BUDGET_WARN_RATIO, BUDGET_WARN_DEFAULT_TOKENS, BUDGET_WARN_DEFAULT_CALLS, cmdStart, cmdArtifact, cmdCheck, cmdStatus, cmdCheckBudget, cmdEscalate, cmdClose, checkExperienceFresh, hasValidExperienceLesson, cmdMetrics, loadMetrics, appendMetric, reconcileMetrics, acquireLock, withStateLock, statePath, budgetsPath, isPlainObject, refreshSnapshot, assertWorkflowDirOwned, readMetricsRaw, buildMetricRecord, sleepSync, load, save, parse, cmdCheckCi, cmdReviewRun, cmdStageB, cmdBrief, printWorkflowHelp, ALLOWED_MODES, ALLOWED_DEPTHS, recordStage, setStageVerified, recordGatePass, getReportedStages, cmdStage, cmdGatePass, cmdSettle, confirmSettle, resolveSettleDocTargets, resolveSettleGitTargets, resolveSettleTargets, removeSettleWorktrees, removeSettleBranches, isProtectedRefName, PROTECTED_BRANCH_RE };
+export { suggestTier, loadBudgets, DEFAULT_BUDGETS, BUDGET_WARN_RATIO, BUDGET_WARN_DEFAULT_TOKENS, BUDGET_WARN_DEFAULT_CALLS, cmdStart, cmdArtifact, cmdCheck, cmdStatus, cmdCheckBudget, cmdEscalate, cmdClose, checkExperienceFresh, hasValidExperienceLesson, cmdMetrics, loadMetrics, appendMetric, reconcileMetrics, acquireLock, withStateLock, statePath, budgetsPath, isPlainObject, assertWorkflowDirOwned, readMetricsRaw, buildMetricRecord, sleepSync, load, save, parse, cmdCheckCi, cmdReviewRun, cmdStageB, cmdBrief, printWorkflowHelp, ALLOWED_MODES, ALLOWED_DEPTHS, recordStage, setStageVerified, recordGatePass, getReportedStages, cmdStage, cmdGatePass, cmdSettle, confirmSettle, resolveSettleDocTargets, resolveSettleGitTargets, resolveSettleTargets, removeSettleWorktrees, removeSettleBranches, isProtectedRefName, PROTECTED_BRANCH_RE };
 
 import { fileURLToPath } from "node:url";
 

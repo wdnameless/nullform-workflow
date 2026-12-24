@@ -31,7 +31,6 @@ function controlledEnv(home, binDir = null) {
     HERMES_HOME: join(home, ".hermes"),
     PATH: cleanBin,
     Path: cleanBin,
-    NF_NO_DASHBOARD: "1",
     NF_NO_OPEN: "1",
   });
 }

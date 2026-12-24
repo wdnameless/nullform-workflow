@@ -23,13 +23,13 @@ export const CORE_TOOLS = [
   "cache-doctor.mjs", "context-inbox.mjs", "domain-context.mjs", "oracle-model.mjs",
   "debt-ledger.mjs", "benchmark.mjs", "usage-audit.mjs", "test-lens.mjs",
   "code-size.mjs", "auto-review.mjs", "doctor.mjs", "sync-prune.mjs",
-  "memory-cadence.mjs", "mutation-test.mjs", "gherkin-spec.mjs", "dashboard.mjs",
+  "memory-cadence.mjs", "mutation-test.mjs", "gherkin-spec.mjs", "workflow/factory.mjs", "workflow/floorplan.mjs",
   "fix-plugin-windows.cjs", "session_cost.py", "verify.mjs", "audit.ps1",
   "sync.ps1", "sync.mjs", "sync-manifest.json", "audit.sh", "sync.sh",
 ];
 
 export const REQUIRED_ROLES = [
-  "orchestrator", "fixer", "designer", "oracle", "librarian", "explorer", "reviewer",
+  "orchestrator", "fixer", "designer", "oracle", "librarian", "reviewer",
 ];
 
 export function normalizePath(p) {

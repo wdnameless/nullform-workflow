@@ -72,55 +72,6 @@ test("missing, malformed and oversized graphs degrade to found:false", () => {
   assert.equal(readUaGraph(root, { maxBytes: 10 }).reason, "oversize");
 });
 
-test("collectDependencyGraph attaches dominant UA layer and ua block", async () => {
-  const { collectDependencyGraph } = await import("../dashboard-collectors.mjs");
-  const root = mkroot();
-  mkdirSync(join(root, "tools"), { recursive: true });
-  mkdirSync(join(root, ".ua"), { recursive: true });
-  writeFileSync(join(root, "tools/a.mjs"), "export const a = 1;\n");
-  writeFileSync(join(root, "tools/b.mjs"), "import './a.mjs';\n");
-  writeFileSync(join(root, ".ua/knowledge-graph.json"), JSON.stringify(graph));
-  const modules = [{ name: "tools", fileCount: 2, totalLines: 2, files: [{ name: "tools/a.mjs", lines: 1 }, { name: "tools/b.mjs", lines: 1 }] }];
-  const g = collectDependencyGraph(root, modules);
-  const tools = g.nodes.find((n) => n.id === "tools");
-  assert.ok(tools);
-  assert.equal(tools.layer, "Core");
-  assert.equal(tools.topSummaries["tools/a.mjs"], "tool A");
-  assert.equal(g.ua.found, true);
-  assert.equal(g.ua.tour[0].title, "First");
-});
-
-test("collectDependencyGraph without UA file keeps legacy shape", async () => {
-  const { collectDependencyGraph } = await import("../dashboard-collectors.mjs");
-  const root = mkroot();
-  mkdirSync(join(root, "tools"), { recursive: true });
-  writeFileSync(join(root, "tools/a.mjs"), "export const a = 1;\n");
-  const modules = [{ name: "tools", fileCount: 1, totalLines: 1, files: [{ name: "tools/a.mjs", lines: 1 }] }];
-  const g = collectDependencyGraph(root, modules);
-  assert.equal(g.nodes.find((n) => n.id === "tools").layer, null);
-  assert.deepEqual(g.ua, { found: false });
-});
-
-test("sanitizeArchState passes UA layer block with bounds", async () => {
-  const { sanitizeArchState } = await import("../dashboard-routes.mjs");
-  const out = sanitizeArchState({
-    arch: null,
-    archDrill: null,
-    archGraph: {
-      nodes: [{ id: "tools", files: 2, lines: 10, external: 0, topFiles: ["tools/a.mjs"], layer: "Core", topSummaries: { "tools/a.mjs": "tool A" } }],
-      edges: [],
-      ua: { found: true, version: "1.0.0", project: { name: "demo" }, layers: [{ name: "Core", description: "c", files: ["tools/a.mjs"] }], tour: [{ order: 1, title: "First", description: "d", files: ["tools/a.mjs"] }] },
-    },
-  });
-  assert.equal(out.archGraph.nodes[0].layer, "Core");
-  assert.equal(out.archGraph.nodes[0].topSummaries["tools/a.mjs"], "tool A");
-  assert.equal(out.archGraph.ua.found, true);
-  assert.deepEqual(out.archGraph.ua.layers, [{ name: "Core", description: "c", files: 1 }]);
-  assert.equal(out.archGraph.ua.tour[0].title, "First");
-  const empty = sanitizeArchState({ arch: null, archDrill: null, archGraph: { nodes: [], edges: [] } });
-  assert.deepEqual(empty.archGraph.ua, { found: false });
-});
-
 test("dominantLayer requires coverage of at least half the module files", () => {
   const one = new Map([["a.mjs", "Core"]]);
   const many = Array.from({ length: 50 }, (_, i) => `f${i}.mjs`);

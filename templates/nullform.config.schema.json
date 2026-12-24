@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/wdnameless/nullform-workflow/master/templates/nullform.config.schema.json",
+  "title": "Nullform Workflow Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "enabled": { "type": "boolean", "description": "Master switch for Nullform Workflow (toggled via /nullform workflow on|off)." },
+    "mode": { "type": "string", "enum": ["factory", "strict", "lite"] },
+    "language": { "type": "string", "enum": ["auto", "ru", "en"] },
+    "intake": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "maxQuestions": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "groupInSingleRound": { "type": "boolean" },
+        "skipWhenClear": { "type": "boolean" },
+        "proactiveCritique": { "type": "boolean" },
+        "warnOnImpossible": { "type": "boolean" },
+        "raiseToQualityStandard": { "type": "boolean" }
+      }
+    },
+    "coding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commentsPolicy": { "type": "string", "enum": ["none", "why-only", "standard"] },
+        "allowDocstrings": { "type": "boolean" },
+        "forbidCommentedOutCode": { "type": "boolean" },
+        "solutionLadder": { "type": "boolean" },
+        "noUnrequestedDependencies": { "type": "boolean" },
+        "preserveUnrelatedEdits": { "type": "boolean" }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxReviewAttempts": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "checkTimeoutMs": { "type": "integer", "minimum": 5000, "maximum": 600000 },
+        "requireActualChange": { "type": "boolean" },
+        "requireAcceptanceCard": { "type": "boolean" },
+        "delegation": { "type": "string", "enum": ["native-first", "single-agent", "worktrees"] }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "selfReviewRequired": { "type": "boolean" },
+        "adversarialMode": { "type": "boolean" },
+        "strictQualityGates": { "type": "boolean" },
+        "requireFrozenStageB": { "type": "boolean" },
+        "requireBlindOracle": { "type": "boolean" }
+      }
+    },
+    "learning": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "requireExplicitHumanApproval": { "type": "boolean" },
+        "maxRecalledLessons": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "verifyLessonFilesUnchanged": { "type": "boolean" }
+      }
+    },
+    "floorplan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "defaultInclude": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["flows", "notes", "recent", "health"] }
+        }
+      }
+    },
+    "omp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adaptiveExtension": { "type": "boolean" },
+        "profile": { "type": "string", "enum": ["auto", "guided", "autonomous", "strict"] },
+        "contextProjection": { "type": "boolean" },
+        "autoCheckOnStop": { "type": "boolean" }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confirmDestructiveGit": { "type": "boolean" },
+        "redactSecrets": { "type": "boolean" },
+        "forbidUnsolicitedPaidCalls": { "type": "boolean" },
+        "forbidSilentTestWeakening": { "type": "boolean" }
+      }
+    }
+  }
+}

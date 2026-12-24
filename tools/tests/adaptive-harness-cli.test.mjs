@@ -32,7 +32,7 @@ function fixture(t) {
     LOCALAPPDATA: join(home, "AppData", "Local"), APPDATA: join(home, "AppData", "Roaming"),
     XDG_CONFIG_HOME: join(home, ".config"), HERMES_HOME: host,
     NPM_CONFIG_USERCONFIG: join(home, ".npmrc"), NPM_CONFIG_GLOBALCONFIG: join(home, "global.npmrc"),
-    NPM_CONFIG_CACHE: join(base, "npm-cache"), NF_NO_DASHBOARD: "1", NF_NO_OPEN: "1",
+    NPM_CONFIG_CACHE: join(base, "npm-cache"), NF_NO_OPEN: "1",
   });
   writeFileSync(env.NPM_CONFIG_USERCONFIG, "", "utf8");
   writeFileSync(env.NPM_CONFIG_GLOBALCONFIG, "", "utf8");
@@ -447,13 +447,12 @@ for (const status of ["available", "unavailable", "unknown"]) {
       const workflow = (args) => spawnSync(process.execPath, [CLI, "workflow", ...args], {
         cwd: fx.project, env: fx.env, encoding: "utf8", timeout: 20000, windowsHide: true,
       });
-      assert.equal(workflow(["start", "--tier", "T1", "--task", "Isolated verification", "--no-dashboard"]).status, 0);
+      assert.equal(workflow(["start", "--tier", "T1", "--task", "Isolated verification"]).status, 0);
       assert.equal(workflow(["check"]).status, 1);
       assert.equal(workflow(["close"]).status, 1, "Incomplete work must not close");
       assert.equal(workflow(["artifact", "--kind", "recon", "--detail", "Files: isolated input; acceptance: inspect actual output."]).status, 0);
       assert.equal(workflow(["check"]).status, 0);
       assert.equal(workflow(["close"]).status, 0);
-      assert.equal(existsSync(join(fx.project, ".workflow", "dashboard.json")), false);
     }
   });
 }

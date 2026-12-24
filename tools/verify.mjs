@@ -304,7 +304,6 @@ async function main() {
     process.exit(0);
   }
 
-  process.env.NF_NO_DASHBOARD = "1";
 
   if (opts.harness && !isHarnessPath(opts.harness) && !SUPPORTED_VERIFY_HARNESSES.includes(opts.harness)) {
     console.error(`Unsupported harness "${opts.harness}". Supported harnesses: ${SUPPORTED_VERIFY_HARNESSES.join(", ")}`);

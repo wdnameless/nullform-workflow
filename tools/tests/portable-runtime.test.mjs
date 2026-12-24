@@ -312,7 +312,7 @@ test("10. noBunnonOMPpublicworkflow: public nullform workflow works Node-native 
   const projectRoot = createTempDir("proj-workflow-");
 
   try {
-    let code = runWorkflowCli(["start", "--tier", "T0", "--task", "fix-bug", "--no-dashboard"], {
+    let code = runWorkflowCli(["start", "--tier", "T0", "--task", "fix-bug"], {
       cwd: projectRoot,
     });
     assert.equal(code, 0);
@@ -586,7 +586,7 @@ test("19. public CLI workflow start with -h task value forwards properly via rea
   try {
     const res = spawnSync(
       process.execPath,
-      [CLI_PATH, "workflow", "start", "--tier", "T0", "--task", "-h", "--no-dashboard"],
+      [CLI_PATH, "workflow", "start", "--tier", "T0", "--task", "-h"],
       { cwd: projectRoot, encoding: "utf8" }
     );
     assert.equal(res.status, 0, `Expected exit 0, got ${res.status}: ${res.stderr}`);

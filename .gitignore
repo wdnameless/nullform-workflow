@@ -9,6 +9,7 @@ Thumbs.db
 .probe/
 agent/config.yml
 .workflow/
+/floorplan/
 node_modules/
 tools/node_modules/
 _archive/
@@ -41,3 +42,5 @@ jev-events.jsonl
 .archmap/
 
 .ua/
+# CocoIndex Code (ccc)
+/.cocoindex_code/

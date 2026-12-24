@@ -23,7 +23,7 @@ const sink = () => {
 };
 
 test("parseUaUrl extracts tokenized localhost URL", () => {
-  assert.equal(parseUaUrl("  Dashboard URL: http://127.0.0.1:5173/?token=abc123\n"), "http://127.0.0.1:5173/?token=abc123");
+  assert.equal(parseUaUrl("  Viewer URL: http://127.0.0.1:5173/?token=abc123\n"), "http://127.0.0.1:5173/?token=abc123");
   assert.equal(parseUaUrl("no url here"), null);
   assert.equal(parseUaUrl(""), null);
 });
@@ -93,7 +93,7 @@ test("runUaCommand serve announces viewer URL and opens browser", async () => {
   await new Promise((r) => setImmediate(r));
   const expected = buildRunnerCommand([UA_VIEWER_TARBALL, root, "--no-open", "--port", "5199"]);
   assert.deepEqual(spawned, { cmd: expected.cmd, args: expected.args });
-  child.stdout.emit("data", "Serving graph\n  Dashboard URL: http://127.0.0.1:5199/?token=zzz\n");
+  child.stdout.emit("data", "Serving graph\n  Viewer URL: http://127.0.0.1:5199/?token=zzz\n");
   await new Promise((r) => setImmediate(r));
   child.emit("exit", 0);
   assert.equal(await p, 0);
@@ -161,7 +161,7 @@ test("runUaCommand serve falls back to curl download when npx refuses remote", a
   assert.equal(spawns.length, 2);
   assert.equal(spawns[1].cmd, process.execPath);
   assert.ok(spawns[1].args[0].endsWith(join("package/bin/viewer.mjs")));
-  second.stdout.emit("data", "Dashboard URL: http://127.0.0.1:5199/?token=fallback\n");
+  second.stdout.emit("data", "Viewer URL: http://127.0.0.1:5199/?token=fallback\n");
   await new Promise((r) => setImmediate(r));
   second.emit("exit", 0);
   assert.equal(await p, 0);

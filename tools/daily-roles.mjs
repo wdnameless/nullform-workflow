@@ -33,13 +33,12 @@ import { pathToFileURL } from "node:url";
 import { loadYaml } from "./installation/config.mjs";
 import { runOmp } from "./doctor-shared.mjs";
 
-/** Bundled OMP task agents (5) ∪ harness agents (8) − overlap (reviewer, sonic) = 11. */
 export const KNOWN_TASK_AGENTS = Object.freeze([
   "orchestrator", "designer", "fixer", "oracle", "librarian", "explorer",
   "reviewer", "sonic", "scout", "security-reviewer", "task",
 ]);
 
-export const DAILY_MODEL = "opencode-go/muse-ember-1.1-free";
+export const DAILY_MODEL = "opencode-go/deepseek-v4.1-flash";
 export const DAILY_CONCURRENCY = 3;
 /** Generic helper roles pinned by --daily (modelRoles.default is never touched). */
 export const DAILY_ROLES = Object.freeze(["smol", "slow", "plan", "designer", "task", "advisor"]);

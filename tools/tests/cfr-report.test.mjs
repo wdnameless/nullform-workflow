@@ -69,7 +69,7 @@ test("computeCfr calculates rate correctly across multiple feats and fixes", () 
   // 4 feats, 1 post-merge fix within 48h, 1 fix outside 48h
   const fixture = [
     "c6|1729950000|fix: old unrelated bug", // >48h (55.5h) after c5
-    "c5|1729750000|feat(dashboard): add charts",
+    "c5|1729750000|feat(ui): add charts",
     "c4|1729720000|feat(metrics): add metrics",
     "c3|1729650000|fix(auth): fix token refresh", // 14h after c1 (within 48h)
     "c2|1729620000|feat(billing): subscription checkout",
