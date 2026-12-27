@@ -173,8 +173,8 @@ test("defaultExtract unpacks tarball and locates viewer bin", () => {
   mkdirSync(join(src, "package/bin"), { recursive: true });
   writeFileSync(join(src, "package/bin/viewer.mjs"), "console.log(1);\n");
   const tgz = join(root, "v.tgz");
-  const packed = spawnSync("tar", ["-czf", tgz, "-C", src, "package"], { encoding: "utf8", timeout: 30000, shell: false, windowsHide: true });
-  assert.equal(packed.status, 0);
+  const packed = spawnSync("tar", ["-czf", "v.tgz", "-C", "src", "package"], { cwd: root, encoding: "utf8", timeout: 30000, shell: false, windowsHide: true });
+  assert.equal(packed.status, 0, packed.stderr);
   const binJs = defaultExtract(tgz, join(root, "pkg"));
   assert.ok(binJs.endsWith(join("package/bin/viewer.mjs")));
   assert.throws(() => defaultExtract(join(root, "missing.tgz"), join(root, "pkg2")), /tar (list|extract) failed/);

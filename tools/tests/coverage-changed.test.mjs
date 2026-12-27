@@ -109,6 +109,12 @@ test("parseCoverageReport: parses hierarchical coverage report and summary", () 
   assert.deepEqual(workflow.uncoveredLines, [12, 15, 16]);
 });
 
+test("TAP coverage preserves directory indentation and uncovered ranges on Node 20 and 22", () => {
+  const report = parseCoverageReport("# src | | | |\n#  calc.mjs | 33.33 | 100.00 | 0.00 | 2-3\n# all files | 33.33 | 100 | 0 |");
+  assert.deepEqual(report.files["src/calc.mjs"].uncoveredLines, [2, 3]);
+  assert.equal(report.summary.linePercent, 33.33);
+});
+
 test("parseCoverageReport: parses flat report and handles empty input", () => {
   const empty = parseCoverageReport("");
   assert.deepEqual(empty.files, {});

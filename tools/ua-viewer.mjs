@@ -218,9 +218,11 @@ export function validateTarEntries(names) {
 export function defaultExtract(tgz, destDir) {
   rmSync(destDir, { recursive: true, force: true });
   mkdirSync(destDir, { recursive: true });
+  const executable = process.platform === "win32" && process.env.SystemRoot
+    ? resolve(process.env.SystemRoot, "System32", "tar.exe") : "tar";
   const tar = (args) => {
     try {
-      return spawnSync("tar", args, { encoding: "utf8", timeout: 60000, shell: false, windowsHide: true });
+      return spawnSync(executable, args, { encoding: "utf8", timeout: 60000, shell: false, windowsHide: true });
     } catch (err) {
       throw new Error(`tar unavailable: ${err.message}`);
     }

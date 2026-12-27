@@ -200,7 +200,7 @@ function findOnPath(name, env, platform) {
   const pathValue = isWin ? (env.PATH ?? env.Path ?? "") : (env.PATH ?? "");
   const dirs = String(pathValue).split(isWin ? ";" : ":").filter(Boolean);
   const exts = isWin
-    ? (extname(name) ? [""] : String(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean))
+    ? (extname(name) ? [""] : String(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").toLowerCase().split(";").filter(Boolean))
     : [""];
   for (const dir of dirs) {
     for (const ext of exts) {
