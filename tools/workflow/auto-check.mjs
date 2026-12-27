@@ -172,8 +172,8 @@ function validatePath(root, rootReal, raw) {
   return { rel: relative(root, abs).split(sep).join('/'), abs: real ?? abs, missing: real === null };
 }
 
-export function canonicalRoot(root) {
-  return process.platform === 'darwin' && /^\/(?:var|tmp)(?:\/|$)/.test(root) ? `/private${root}` : root;
+export function canonicalRoot(root, platform = process.platform) {
+  return platform === 'darwin' && /^\/(?:var|tmp)(?:\/|$)/.test(root) ? `/private${root}` : root;
 }
 
 function validateRoot(root) {
@@ -184,7 +184,7 @@ function validateRoot(root) {
     rootReal = realpathSync(root);
   } catch { return { error: 'untrusted-root' }; }
   const expected = canonicalRoot(root);
-  if (process.platform === 'win32' ? rootReal.toLowerCase() !== expected.toLowerCase() : rootReal !== expected) {
+  if (relative(expected, rootReal) !== '') {
     return { error: 'untrusted-root' };
   }
   return { rootReal };
@@ -259,13 +259,14 @@ export async function verifyChanges(root, paths) {
   const ensurePy = async () => {
     if (pyChecked) return pyExe;
     pyChecked = true;
-    const pyCandidates = process.platform === 'win32'
-      ? [['py', ['-3']], ['python', []], ['python3', []]]
-      : [['python3', []], ['python', []]];
-    for (const [exe, prefix] of pyCandidates) {
+    const candidates = ['python3', 'python'];
+    if (process.platform === 'win32') candidates.unshift('py');
+    for (const exe of candidates) {
       if (left() <= 0) break;
-      const r = await run(exe, [...prefix, '-B', '-c', 'import ast,sys'], root, env, Math.min(2_000, left()));
-      if (!r.spawnError && !r.timedOut && r.code === 0) { pyExe = { exe, prefix }; break; }
+      const prefix = exe === 'py' ? ['-3'] : [];
+      const r = await run(exe, [...prefix, '-B', '-c', 'import ast,sys; sys.exit(sys.version_info.major != 3)'], root, env, Math.min(2_000, left()));
+      if (r.timedOut) continue;
+      if (r.code === 0) { pyExe = { exe, prefix }; break; }
     }
     return pyExe;
   };

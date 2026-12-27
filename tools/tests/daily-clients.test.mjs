@@ -45,7 +45,7 @@ test("project aliases accept local paths but never traversal or escaping links",
   t.after(() => rmSync(outside, { recursive: true, force: true }));
   const check = path => validateTaskArgs({ prompt: "inspect", paths: [path] }, { project: alias });
   assert.deepEqual(check("openspec\\changes").paths, ["openspec/changes"]);
-  for (const path of ["..\\other", "x/../outside", "D:relative", "\\root", "external/new.txt"]) {
+  for (const path of [42, "", "..\\other", "x/../outside", "D:relative", "\\root", "external/new.txt"]) {
     assert.throws(() => check(path), { code: "path_outside_project" });
   }
 });
@@ -208,6 +208,14 @@ test("isolatedEnv drops expanded credential denylist, keeps profile paths only",
   });
   for (const k of ["FOO_API_KEY", "MY_KEY", "ACCESS_TOKEN", "CLIENT_SECRET", "AWS_SECRET_ACCESS_KEY", "AWS_PROFILE", "DB_PASSWORD", "PASSWD", "SSH_AUTH_SOCK", "GOOGLE_APPLICATION_CREDENTIALS", "KUBECONFIG", "DOCKER_CONFIG", "SOME_CREDENTIALS", "RANDOM_ENV", "NODE_OPTIONS"]) assert.ok(!(k in e), k);
   assert.equal(e.PATH, "C:/bin"); assert.equal(e.USERPROFILE, "C:/Users/x"); assert.equal(e.APPDATA, "C:/Users/x/AppData");
+});
+
+test("runBench refuses an empty or partially unknown selection before starting any clients", async () => {
+  for (const clients of [[], ["unknown"], ["omp", "unknown"]]) {
+    const started = [];
+    await assert.rejects(runBench({ clients }, { spawnImpl: okSpawn(started) }), /client/i);
+    assert.deepEqual(started, []);
+  }
 });
 
 test("runBench force-settles after kill grace when child ignores kill and never closes", async () => {

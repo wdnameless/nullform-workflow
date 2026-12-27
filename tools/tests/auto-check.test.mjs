@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSyn
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyChanges } from "../workflow/auto-check.mjs";
+import { canonicalRoot, verifyChanges } from "../workflow/auto-check.mjs";
 
 const repoRoot = realpathSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 
@@ -144,6 +144,30 @@ test("zero tests and skipped tests are partial", async () => {
     assert.equal(zero.status, "partial");
     assert.equal(zero.tested, 0);
     assert.equal(zero.reason, "zero-tests");
+  });
+});
+
+test("only macOS system aliases are equivalent to their private targets", () => {
+  assert.equal(canonicalRoot("/var/folders/repo", "darwin"), "/private/var/folders/repo");
+  assert.equal(canonicalRoot("/tmp/repo", "darwin"), "/private/tmp/repo");
+  assert.equal(canonicalRoot("/tmp/repo", "linux"), "/tmp/repo");
+  assert.equal(canonicalRoot("/tmp-other/repo", "darwin"), "/tmp-other/repo");
+});
+
+test("missing Python leaves both suite and syntax checks explicitly unverified", async () => {
+  await withFixture({ "add.py": "x = 1", "test_add.py": "import unittest", "other.py": "y = 2" }, async root => {
+    const moduleUrl = new URL("../workflow/auto-check.mjs", import.meta.url).href;
+    const script = `import {verifyChanges} from ${JSON.stringify(moduleUrl)};
+      for (const file of ['add.py','other.py']) {
+        const result = await verifyChanges(process.cwd(), [file]);
+        console.log(result.status, result.reason);
+      }`;
+    const res = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: root, env: { PATH: root, SystemRoot: process.env.SystemRoot, PYLAUNCHER_ALLOW_INSTALL: "" },
+      encoding: "utf8", windowsHide: true,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(res.stdout.trim().split(/\r?\n/), ["unverified python-unavailable", "unverified python-unavailable"]);
   });
 });
 

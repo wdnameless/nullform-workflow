@@ -102,7 +102,10 @@ function runOne(client, opts, deps) {
 }
 
 export async function runBench(opts = {}, deps = {}) {
-  const clients = (opts.clients ?? CLIENTS).filter((c) => CLIENTS.includes(c));
+  const clients = opts.clients ?? CLIENTS;
+  if (!clients.length || clients.some(client => !CLIENTS.includes(client))) {
+    throw new Error(`Choose at least one client from ${CLIENTS.join(",")}`);
+  }
   const results = [];
   for (const c of clients) results.push(await runOne(c, opts, deps)); // sequential: honest per-client timing, no quota burst
   return { task: BENCH_PROMPT, expectedFile: EXPECTED, timeoutMs: opts.timeoutMs ?? 120_000, results, allOk: results.every((r) => r.ok) };
