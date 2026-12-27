@@ -208,7 +208,7 @@ export function ensureViewerTarball(dest, { downloadFn = defaultDownload, hashFn
 export function validateTarEntries(names) {
   for (const raw of names) {
     const name = String(raw || "").replace(/\\/g, "/");
-    if (!name || name.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(name)) {
+    if (!name || name.startsWith("/") || /^[a-z]:/i.test(name) || /(^|\/)\.\.(\/|$)/.test(name)) {
       throw new Error(`unsafe tar entry: ${name}`);
     }
   }

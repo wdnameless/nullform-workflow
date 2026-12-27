@@ -146,6 +146,18 @@ test("spawn ENOENT maps to 127", () => {
   assert.match(io.err, /failed to launch omp/);
 });
 
+test("Windows PATH ignores malformed suffixes and respects the first valid PATHEXT entry", () => {
+  const dir = mkdtempSync(join(tmpdir(), "context-diet-"));
+  try {
+    writeFileSync(join(dir, "ompbad"), "");
+    writeFileSync(join(dir, "omp.exe"), "");
+    const launch = resolveOmpLaunch({ env: { PATH: dir, PATHEXT: "bad; .EXE ;.CMD" }, platform: "win32" });
+    assert.equal(launch.file, join(dir, "omp.exe"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("resolveOmpLaunch unwraps a Windows .cmd shim pointing at a JS entry", () => {
   const dir = mkdtempSync(join(tmpdir(), "context-diet-"));
   try {

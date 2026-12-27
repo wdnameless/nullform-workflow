@@ -71,8 +71,9 @@ export function parseUncoveredLines(str) {
 
 function splitRow(rawLine) {
   if (!rawLine.includes("|")) return null;
-  const parts = rawLine.replace(/^(?:#|ℹ\uFE0F?)\s?/, "").split("|");
-  if (parts.length < 4) return null;
+  const line = rawLine.startsWith("# ") ? rawLine.slice(2) : rawLine.replace(/^ℹ\uFE0F? /, "");
+  const parts = line.split("|");
+  if (parts.length < 4 || !parts[0].trim()) return null;
   const m = parts[0].match(/^(\s*)(.*)$/);
   return { indent: m ? m[1].length : 0, name: m ? m[2].trim() : "",
     cols: parts.slice(1, 4).map((c) => c.trim()), rest: parts.slice(4).join("|").trim() };

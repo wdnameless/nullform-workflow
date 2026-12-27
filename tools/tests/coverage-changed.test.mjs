@@ -113,6 +113,9 @@ test("TAP coverage preserves directory indentation and uncovered ranges on Node 
   const report = parseCoverageReport("# src | | | |\n#  calc.mjs | 33.33 | 100.00 | 0.00 | 2-3\n# all files | 33.33 | 100 | 0 |");
   assert.deepEqual(report.files["src/calc.mjs"].uncoveredLines, [2, 3]);
   assert.equal(report.summary.linePercent, 33.33);
+  const flat = parseCoverageReport("#calc.mjs | 80 | 100 | 100 |\n# invalid.mjs | 100 | 100");
+  assert.equal(flat.files["#calc.mjs"].linePercent, 80);
+  assert.equal(flat.files["invalid.mjs"], undefined);
 });
 
 test("parseCoverageReport: parses flat report and handles empty input", () => {

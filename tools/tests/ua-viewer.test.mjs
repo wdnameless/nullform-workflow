@@ -199,6 +199,9 @@ test("ensureViewerTarball reuses cache on hash match and rejects mismatch", () =
 test("validateTarEntries rejects traversal and absolute entries", () => {
   assert.doesNotThrow(() => validateTarEntries(["package/bin/viewer.mjs", "package/dist/index.html"]));
   assert.throws(() => validateTarEntries(["../evil"]), /unsafe tar entry/);
+  assert.throws(() => validateTarEntries(["C:\\outside"]), /unsafe tar entry/);
+  assert.throws(() => validateTarEntries(["d:relative"]), /unsafe tar entry/);
+  assert.throws(() => validateTarEntries([""]), /unsafe tar entry/);
   assert.throws(() => validateTarEntries(["package/../../evil"]), /unsafe tar entry/);
   assert.throws(() => validateTarEntries(["/etc/passwd"]), /unsafe tar entry/);
 });
