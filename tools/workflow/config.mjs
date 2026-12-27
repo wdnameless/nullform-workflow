@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { AGENT_ROLE_IDS, emptyRoleAssignments, isValidModelSelector } from './agent-roles.mjs';
 
 const SECRET_PATTERNS = [
   /-----BEGIN[ A-Z_-]*PRIVATE KEY-----/i,
@@ -61,6 +62,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     requireExplicitHumanApproval: true,
     maxRecalledLessons: 5,
     verifyLessonFilesUnchanged: true,
+  }),
+  agents: Object.freeze({
+    roles: Object.freeze(emptyRoleAssignments()),
   }),
   floorplan: Object.freeze({
     enabled: true,
@@ -124,7 +128,13 @@ const FIELD_RULES = {
   'safety.forbidSilentTestWeakening': v => typeof v === 'boolean',
 };
 
-const SECTIONS = new Set(['intake', 'coding', 'execution', 'review', 'learning', 'floorplan', 'omp', 'safety']);
+const SECTIONS = new Set(['intake', 'coding', 'execution', 'review', 'learning', 'agents', 'floorplan', 'omp', 'safety']);
+const ROLE_FIELD_RULES = Object.fromEntries(AGENT_ROLE_IDS.map((id) => [`agents.roles.${id}`, isValidModelSelector]));
+
+function ruleFor(dotPath) {
+  if (Object.hasOwn(FIELD_RULES, dotPath)) return FIELD_RULES[dotPath];
+  if (Object.hasOwn(ROLE_FIELD_RULES, dotPath)) return ROLE_FIELD_RULES[dotPath];
+}
 
 function isPlain(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -147,12 +157,40 @@ export function getProjectConfigPath(cwd = process.cwd()) {
   return join(resolve(cwd), PROJECT_CONFIG_NAME);
 }
 
+function validateAgentsSection(value, errors) {
+  if (!isPlain(value)) {
+    errors.push('agents must be an object');
+    return;
+  }
+  for (const [key, roles] of Object.entries(value)) {
+    if (key !== 'roles') {
+      errors.push(`Unknown config field "agents.${key}"`);
+      continue;
+    }
+    if (!isPlain(roles)) {
+      errors.push('agents.roles must be an object');
+      continue;
+    }
+    for (const [role, selector] of Object.entries(roles)) {
+      if (!AGENT_ROLE_IDS.includes(role)) {
+        errors.push(`Unknown config field "agents.roles.${role}"`);
+        continue;
+      }
+      if (!isValidModelSelector(selector)) errors.push(`Invalid value for "agents.roles.${role}"`);
+    }
+  }
+}
+
 export function validateConfigObject(input, { allowPartial = true } = {}) {
   const errors = [];
   if (!isPlain(input)) return { ok: false, errors: ['Config must be a JSON object'] };
   for (const [key, value] of Object.entries(input)) {
     if (key === '$schema') {
       if (typeof value !== 'string') errors.push('$schema must be a string');
+      continue;
+    }
+    if (key === 'agents') {
+      validateAgentsSection(value, errors);
       continue;
     }
     if (SECTIONS.has(key)) {
@@ -168,7 +206,7 @@ export function validateConfigObject(input, { allowPartial = true } = {}) {
       }
       continue;
     }
-    const rule = FIELD_RULES[key];
+    const rule = Object.hasOwn(FIELD_RULES, key) && FIELD_RULES[key];
     if (!rule) errors.push(`Unknown config field "${key}"`);
     else if (!rule(value)) errors.push(`Invalid value for "${key}"`);
   }
@@ -193,13 +231,22 @@ function readConfigFile(filePath) {
   return parsed;
 }
 
+function mergePlain(base, override) {
+  if (!isPlain(base) || !isPlain(override)) return structuredClone(override);
+  const out = structuredClone(base);
+  for (const [key, value] of Object.entries(override)) {
+    out[key] = isPlain(value) && isPlain(out[key]) ? mergePlain(out[key], value) : structuredClone(value);
+  }
+  return out;
+}
+
 function mergeConfig(base, override) {
   if (!override) return base;
   const out = structuredClone(base);
   for (const [key, value] of Object.entries(override)) {
     if (key === '$schema') continue;
     if (SECTIONS.has(key) && isPlain(value)) {
-      out[key] = { ...out[key], ...structuredClone(value) };
+      out[key] = mergePlain(out[key] || {}, value);
     } else {
       out[key] = structuredClone(value);
     }
@@ -207,14 +254,15 @@ function mergeConfig(base, override) {
   return out;
 }
 
-export function loadEffectiveConfig({ cwd = process.cwd(), userHome, env = process.env } = {}) {
+export function loadEffectiveConfig({ cwd = process.cwd(), userHome, env = process.env, includeGlobal = false } = {}) {
   const globalPath = getGlobalConfigPath(userHome, env);
   const projectPath = getProjectConfigPath(cwd);
   const globalCfg = readConfigFile(globalPath);
   const projectCfg = readConfigFile(projectPath);
-  const merged = mergeConfig(mergeConfig(cloneDefault(), globalCfg), projectCfg);
+  const personal = mergeConfig(cloneDefault(), globalCfg);
   return {
-    config: merged,
+    config: mergeConfig(personal, projectCfg),
+    ...(includeGlobal ? { globalConfig: personal } : {}),
     sources: {
       defaults: join(REPO_ROOT, 'templates', 'nullform.config.json'),
       global: { path: globalPath, exists: Boolean(globalCfg) },
@@ -236,6 +284,7 @@ export function extractAgentPolicy(config) {
     raiseToQualityStandard: config.intake.raiseToQualityStandard,
     adversarialMode: config.review.adversarialMode,
     strictQualityGates: config.review.strictQualityGates,
+    roles: { ...config.agents.roles },
   };
 }
 
@@ -253,10 +302,16 @@ export function writeConfigFile(filePath, data) {
 
 export function getConfigValue(config, dotPath) {
   const parts = String(dotPath || '').split('.').filter(Boolean);
-  if (!parts.length || !FIELD_RULES[parts.join('.')]) {
+  const path = parts.join('.');
+  if (!parts.length || !ruleFor(path)) {
     throw Object.assign(new Error(`Unknown config key "${dotPath}"`), { code: 'UNKNOWN_KEY' });
   }
-  return parts.length === 1 ? config[parts[0]] : config[parts[0]][parts[1]];
+  let current = config;
+  for (const part of parts) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = current[part];
+  }
+  return current;
 }
 
 export function parseTypedValue(raw, dotPath) {
@@ -273,35 +328,56 @@ export function parseTypedValue(raw, dotPath) {
 }
 
 export function setConfigKey(filePath, dotPath, rawValue) {
-  if (!FIELD_RULES[dotPath]) {
+  const rule = ruleFor(dotPath);
+  if (!rule) {
     throw Object.assign(new Error(`Unknown config key "${dotPath}"`), { code: 'UNKNOWN_KEY' });
   }
   const value = parseTypedValue(rawValue, dotPath);
-  if (!FIELD_RULES[dotPath](value)) {
-    throw Object.assign(new Error(`Invalid value ${JSON.stringify(rawValue)} for "${dotPath}"`), { code: 'INVALID_VALUE' });
+  if (!rule(value)) {
+    throw Object.assign(new Error(`Invalid value for "${dotPath}"`), { code: 'INVALID_VALUE' });
   }
   const existing = existsSync(filePath) ? readConfigFile(filePath) : { schemaVersion: 1 };
   const next = structuredClone(existing);
   if (next.schemaVersion === undefined) next.schemaVersion = 1;
   const parts = dotPath.split('.');
-  const previous = parts.length === 1 ? next[parts[0]] : next[parts[0]]?.[parts[1]];
-  if (parts.length === 1) {
-    next[parts[0]] = value;
-  } else {
-    if (!isPlain(next[parts[0]])) next[parts[0]] = {};
-    next[parts[0]][parts[1]] = value;
+  const previous = getConfigValue(next, dotPath);
+  let current = next;
+  for (let index = 0; index < parts.length - 1; index++) {
+    if (!isPlain(current[parts[index]])) current[parts[index]] = {};
+    current = current[parts[index]];
   }
+  current[parts[parts.length - 1]] = value;
   writeConfigFile(filePath, next);
   return { filePath, key: dotPath, previous, value, config: next };
 }
 
+export function updateConfigFile(filePath, patch) {
+  const check = validateConfigObject(patch, { allowPartial: true });
+  if (!check.ok) {
+    throw Object.assign(new Error(`Invalid config patch: ${check.errors.join('; ')}`), { code: 'INVALID_CONFIG' });
+  }
+  const existing = existsSync(filePath) ? readConfigFile(filePath) : { schemaVersion: 1 };
+  const next = mergeConfig(existing, patch);
+  if (next.schemaVersion === undefined) next.schemaVersion = 1;
+  writeConfigFile(filePath, next);
+  return next;
+}
+
 function parseConfigCliArgs(argv) {
-  const opts = { _: [], scope: null, json: false, userHome: null, cwd: null, help: false };
+  const opts = { _: [], scope: null, json: false, userHome: null, cwd: null, help: false, noOpen: false, port: 0, harness: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--global') opts.scope = 'global';
     else if (a === '--project') opts.scope = 'project';
     else if (a === '--json') opts.json = true;
+    else if (a === '--no-open') opts.noOpen = true;
+    else if (a === '--port') {
+      const raw = argv[++i];
+      const port = Number(raw);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port expects 0-65535');
+      opts.port = port;
+    }
+    else if (a === '--harness') opts.harness = argv[++i] || null;
     else if (a === '--help' || a === '-h') opts.help = true;
     else if (a === '--user-home') opts.userHome = argv[++i];
     else if (a === '--root') opts.cwd = argv[++i];
@@ -331,11 +407,12 @@ function printConfigHelp(out) {
     '  validate [--global|--project] [--json]      Validate config JSON and schema',
     '  reset [--global|--project] [--json]         Reset target config file to defaults',
     '  path [--global|--project] [--json]          Print resolved config file path(s)',
+    '  ui [--project|--global] [--port N] [--no-open] Open local browser setup and role/model configurator',
     '',
   ].join('\n'));
 }
 
-export function runConfigCli(argv = [], deps = {}) {
+export async function runConfigCli(argv = [], deps = {}) {
   const out = deps.stdout || process.stdout;
   const errOut = deps.stderr || process.stderr;
   const env = deps.env || process.env;
@@ -359,6 +436,20 @@ export function runConfigCli(argv = [], deps = {}) {
       const loaded = loadEffectiveConfig({ cwd, userHome, env });
       out.write(`${JSON.stringify(loaded, null, 2)}\n`);
       return 0;
+    }
+    if (cmd === 'ui') {
+      const { runSetupUiCommand } = await import('./setup-ui.mjs');
+      return runSetupUiCommand({
+        cwd,
+        userHome,
+        env,
+        scope: opts.scope,
+        port: opts.port,
+        open: !opts.noOpen,
+        defaultHarness: opts.harness,
+        stdout: out,
+        stderr: errOut,
+      });
     }
     if (cmd === 'path') {
       const payload = {

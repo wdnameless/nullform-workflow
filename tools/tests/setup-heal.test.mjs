@@ -72,6 +72,7 @@ test("setup --yes saves installation state that heal can resolve", (t) => {
   const root = join(userHome, "root");
   const result = run(userHome, ["setup", "--harness", "codex", "--yes", "--root", root]);
   assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(JSON.parse(result.stdout).state.root, root);
   const statePath = join(userHome, ".nullform", "installation.json");
   assert.equal(existsSync(statePath), true, "setup must persist installation identity");
   const state = JSON.parse(readFileSync(statePath, "utf8"));

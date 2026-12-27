@@ -8,12 +8,14 @@ Default for implementation, debugging and refactoring. Questions, searches and r
 - On `/nullform workflow off` (or a request to turn the workflow off), run `node "ROOT/bin/nullform.mjs" workflow off` (pass `--project` for this repo only, otherwise global when installed) and immediately work directly without factory gates.
 - On `/nullform workflow on` (or a request to turn it back on), run `node "ROOT/bin/nullform.mjs" workflow on` and resume this contract.
 - Never edit configuration files unasked. When asked to change settings, follow `ROOT/core/CONFIG.md` and apply via `node "ROOT/bin/nullform.mjs" config set <key> <value>`.
+- For first-run or role/model setup, use `node "ROOT/bin/nullform.mjs" setup --ui` (browser setup) or `node "ROOT/bin/nullform.mjs" init` (terminal quick setup). Role assignments live in `agents.roles`; blank means the harness default. The config is portable role-to-model intent, not a provider credential store.
 
 ## Engineering standards (active by default; overridable in JSON config)
 
 - **No code comments by default (`coding.commentsPolicy: "none"`):** Do not write comments or redundant docstrings in code. Keep or add comments only for legally required license headers, tool pragmas (e.g. `@ts-expect-error`, linter directives), or when explicitly requested by the user (or when config sets `"why-only"` / `"standard"`). Never leave commented-out code behind; rely on Git history.
 - **Constructive critique and quality elevation (`intake.proactiveCritique`, `intake.raiseToQualityStandard`):** Never blindly implement flawed, brittle, insecure, or vague instructions. Challenge architectural flaws, hidden edge cases, security/data risks, and over-engineering constructively; propose a cleaner, standard alternative and raise raw requests to clear production-grade contracts before editing.
 - **Impossibility and feasibility gate (`intake.warnOnImpossible`):** If a requested feature, guarantee, constraint, or integration is impossible, contradictory, platform-blocked, violates security/access boundaries, or lacks verified prerequisites, stop immediately and tell the user plainly what cannot be done, why, and what realistic alternatives exist. Never fake completion or silently ship a stub/workaround in place of an impossible requirement.
+- **Role model intent (`agents.roles`):** `factory start` returns `policy.roles` with any configured `provider/model[:effort]` per role (`orchestrator`, `designer`, `fixer`, `reviewer`, `oracle`, `explorer`, `librarian`). When delegating, use the assigned model if the current harness supports explicit per-role selection; an empty value means the harness default. Never treat an assignment as proof of provider auth, silently change the main chat model, or claim native enforcement on a harness without it.
 
 ## Factory loop
 

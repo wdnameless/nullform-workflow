@@ -18,6 +18,8 @@ import { acquireDeploymentLock, DeploymentJournal } from "../tools/installation/
 import { getCapabilitiesInfo, checkVersionAlignment } from "../tools/installation/capabilities.mjs";
 import { inspectHarness, resolveHostHome } from "../tools/installation/profiles.mjs";
 import { runSetup, runHeal } from "../tools/harness-setup.mjs";
+import { promptOnboardingConfig, saveSetupConfig } from "../tools/workflow/onboarding.mjs";
+import { DEFAULT_CONFIG, loadEffectiveConfig } from "../tools/workflow/config.mjs";
 import { probeHarness, defaultRunner } from "../tools/harness-probe.mjs";
 import {
   PACKAGE_NAME,
@@ -118,6 +120,13 @@ function resolveInitCommand(positionals) {
   return command;
 }
 
+function parsePortNumber(raw) {
+  if (raw === undefined) return 0;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0 || value > 65535) throw new Error("Invalid --port value");
+  return value;
+}
+
 function parseTimeoutMs(raw) {
   if (!raw) return null;
   const val = parseInt(raw, 10);
@@ -147,6 +156,9 @@ export function parseCliArgs(argv = []) {
     "skip-release-check": { type: "boolean" },
     interactive: { type: "boolean" },
     "no-interactive": { type: "boolean" },
+    ui: { type: "boolean" },
+    "no-open": { type: "boolean" },
+    port: { type: "string" },
     harness: { type: "string" },
     "target-harness": { type: "string" },
     root: { type: "string" },
@@ -173,6 +185,7 @@ export function parseCliArgs(argv = []) {
   const command = resolveInitCommand(parsed.positionals);
   if (parsed.values.probe && command !== "inspect") throw new Error("--probe is inspect-only");
   const timeoutMs = parseTimeoutMs(parsed.values.timeout);
+  const port = parsePortNumber(parsed.values.port);
 
   return {
     command,
@@ -201,6 +214,9 @@ export function parseCliArgs(argv = []) {
     skipPluginCheck: Boolean(parsed.values["skip-plugin-check"]),
     skipReleaseCheck: Boolean(parsed.values["skip-release-check"]),
     interactive: parsed.values["no-interactive"] ? false : (parsed.values.interactive ?? true),
+    ui: Boolean(parsed.values.ui),
+    noOpen: Boolean(parsed.values["no-open"]),
+    port,
     help: Boolean(parsed.values.help),
     version: Boolean(parsed.values.version),
   };
@@ -325,9 +341,8 @@ export async function promptFlowStep({ session, output = process.stdout, current
   const answer = cleanPromptInput(await session.ask(`Enter flow (1=quick, 2=advanced) [${current}]: `));
   if (answer === null || ["q", "quit", "cancel", "n", "no"].includes(answer)) return null;
   if (answer === "..") return "..";
-  if (answer === "y" || answer === "yes") return "quick_confirmed";
   if (answer === "2" || answer === "advanced") return "advanced";
-  if (answer === "1" || answer === "quick" || answer === "") return "quick";
+  if (["1", "quick", "y", "yes"].includes(answer)) return "quick";
   return current || "quick";
 }
 
@@ -368,7 +383,10 @@ export async function promptSlicesStep({ session, output = process.stdout, activ
     if (answer === null || ["q", "quit", "cancel"].includes(answer)) return null;
     if (answer === "..") return "..";
     if (answer === "") return finalizeSlices(set);
-    if (answer === "all") return ["S0", "S1", "S2", "S3", "S4"];
+    if (answer === "all") {
+      for (const slice of SLICES_CATALOG) set.add(slice.id);
+      return finalizeSlices(set);
+    }
     applySliceToggle(set, answer);
   }
 }
@@ -455,11 +473,11 @@ const compactInstallationPlan = (plan) => {
   return out;
 };
 
-function printInitSuccess(output, options, { ok, readiness, selectedHarness, savedState, statePath, plan, doctorResult }) {
+function printInitSuccess(output, options, { ok, readiness, selectedHarness, savedState, statePath, plan, doctorResult, setupConfig = null, configError = null }) {
   if (options.json) {
     const payload = {
-      ok,
-      stage: ok ? "complete" : "doctor",
+      ok: ok && !configError,
+      stage: configError ? "config" : ok ? "complete" : "doctor",
       status: readiness,
       readiness,
       harness: selectedHarness,
@@ -475,6 +493,8 @@ function printInitSuccess(output, options, { ok, readiness, selectedHarness, sav
       statePath,
       plan: compactInstallationPlan(plan),
       doctor: doctorResult,
+      ...(setupConfig ? { setupConfig } : {}),
+      ...(configError ? { configError } : {}),
     };
     output.write(JSON.stringify(payload, null, 2) + "\n");
     return;
@@ -483,6 +503,8 @@ function printInitSuccess(output, options, { ok, readiness, selectedHarness, sav
     output.write(`\n=== NULLFORM WORKFLOW Initialized ===\n  Harness:    ${selectedHarness}\n  Root:       ${savedState.root}\n`);
     if (savedState.projectRoot) output.write(`  Project:    ${savedState.projectRoot}\n`);
     output.write(`  State file: ${statePath}\n  Version:    v${savedState.version}\n`);
+    if (setupConfig) output.write(`  Config:     ${setupConfig.scope} (${setupConfig.path})\n`);
+    if (configError) output.write(`  [ERROR] Adapter installed but config not saved: ${configError}\n`);
   } else {
     output.write(`\n=== NULLFORM WORKFLOW Initialization Failed (Doctor) ===\n  Harness:    ${selectedHarness}\n  Root:       ${savedState.root}\n`);
     if (savedState.projectRoot) output.write(`  Project:    ${savedState.projectRoot}\n`);
@@ -494,6 +516,7 @@ function printInitSuccess(output, options, { ok, readiness, selectedHarness, sav
   }
   const label = readiness === "setup" || readiness === "warn" ? `SETUP / host configuration needed (${readiness.toUpperCase()})` : readiness === "ready" ? "READY" : "FAIL";
   output.write(`  Readiness:  ${label}\n`);
+  if (ok) output.write("  Next:       restart the harness client; run 'nullform doctor'; configure anytime with 'nullform config ui'.\n");
 }
 
 function formatDryRunPreview(previewPlan) {
@@ -522,32 +545,6 @@ function resolveInstallPaths({ options, existingState, userHome, selectedHarness
   return { isSameHarness, targetRoot, projectRoot };
 }
 
-async function repickFlow(wizardState, session, output) {
-  const fRes = await promptFlowStep({ session, output, current: wizardState.flow });
-  if (!fRes || fRes === "..") return 1;
-  wizardState.flow = fRes;
-  return 0;
-}
-
-async function repickSlices(wizardState, session, output) {
-  const sRes = await promptSlicesStep({ session, output, activeSet: wizardState.activeSet });
-  if (!sRes || sRes === "..") return 1;
-  wizardState.slices = sRes;
-  return 0;
-}
-
-async function stepBackFromConfirm(wizardState, session, output) {
-  if (wizardState.flow === "advanced") {
-    const sRes = await promptSlicesStep({ session, output, activeSet: wizardState.activeSet });
-    if (!sRes) return 1;
-    if (sRes === "..") { if (await repickFlow(wizardState, session, output)) return 1; }
-    else wizardState.slices = sRes;
-  } else if (await repickFlow(wizardState, session, output)) return 1;
-  if (wizardState.flow === "advanced" && !wizardState.slices) {
-    if (await repickSlices(wizardState, session, output)) return 1;
-  } else if (wizardState.flow === "quick") wizardState.slices = ["S0", "S1", "S2", "S3", "S4"];
-  return 0;
-}
 
 function buildPreviewPlan(ctx, wizardState, paths) {
   const { options, existingState, userHome, env, installFn } = ctx;
@@ -573,23 +570,7 @@ function buildPreviewPlan(ctx, wizardState, paths) {
   return plan;
 }
 
-async function runPreviewLoop({ options, existingState, userHome, env, session, output, errOut, installFn, wizardState, paths, isHeadless }) {
-  const ctx = { options, existingState, userHome, env, installFn };
-  while (true) {
-    let plan;
-    try {
-      plan = buildPreviewPlan(ctx, wizardState, paths);
-    } catch (err) {
-      const safeMsg = sanitizeError(err.message);
-      emitJsonOrText(output, errOut, options.json, { ok: false, stage: "preflight", error: "install_failed", detail: safeMsg }, `Error: ${safeMsg}\n`);
-      return { error: 1 };
-    }
-    const exit = await settlePreview(plan, { options, session, output, errOut, wizardState, isHeadless });
-    if (exit) return exit;
-  }
-}
-
-async function settlePreview(plan, { options, session, output, errOut, wizardState, isHeadless }) {
+async function settlePreview(plan, { options, session, output, errOut, isHeadless }) {
   if (options.dryRun) {
     emitJsonOrText(output, errOut, options.json, { ok: true, ...compactInstallationPlan(plan) }, formatDryRunPreview(plan), false);
     return { plan, preview: true };
@@ -598,19 +579,17 @@ async function settlePreview(plan, { options, session, output, errOut, wizardSta
     // Headless+--yes proceeds to the final payload below: emitting the preview
     // here would print two JSON documents on --json stdout (smoke parses one).
     if (!options.yes) {
-      emitJsonOrText(output, errOut, options.json, { ok: true, ...compactInstallationPlan(plan) }, formatDryRunPreview(plan), false);
+      emitJsonOrText(output, errOut, options.json, { ...compactInstallationPlan(plan), ok: false, error: "confirmation_required" }, formatDryRunPreview(plan), false);
       return { error: 1 };
     }
-    return { plan, headless: true };
+    return { plan };
   }
-  if (options.yes || wizardState.preConfirmed) return { plan };
   const confirmed = await promptConfirmPlan(plan, { session, output, json: options.json });
   if (confirmed === true) return { plan };
   if (confirmed !== "..") {
     emitJsonOrText(output, errOut, options.json, { ok: false, cancelled: true, error: "cancelled", detail: "Installation cancelled by operator." }, "Installation cancelled by operator.\n");
     return { error: 1 };
   }
-  if (await stepBackFromConfirm(wizardState, session, output)) return { error: 1 };
   return null;
 }
 
@@ -654,32 +633,58 @@ async function runFlowStep(w, ctx) {
   const flowRes = await promptFlowStep({ session: ctx.session, output: ctx.output, current: w.flow });
   if (flowRes === null) return { error: 1 };
   if (flowRes === "..") return { next: ctx.fixedHarness ? "FLOW" : "HARNESS" };
-  if (flowRes === "quick_confirmed") { w.flow = "quick"; w.preConfirmed = true; return { next: "DONE" }; }
   w.flow = flowRes;
-  return { next: w.flow === "advanced" ? "SLICES" : "DONE" };
+  return { next: w.flow === "advanced" ? "SLICES" : "CONFIG" };
 }
 
 async function runSlicesStep(w, ctx) {
   const slicesRes = await promptSlicesStep({ session: ctx.session, output: ctx.output, activeSet: w.activeSet });
   if (slicesRes === null) return { error: 1 };
-  return { next: slicesRes === ".." ? "FLOW" : "DONE" };
+  return { next: slicesRes === ".." ? "FLOW" : "CONFIG" };
 }
 
-const WIZARD_STEPS = { HARNESS: runHarnessStep, FLOW: runFlowStep, SLICES: runSlicesStep };
+async function runSetupConfigStep(w, ctx) {
+  const res = await promptOnboardingConfig({
+    session: ctx.session,
+    output: ctx.output,
+    config: ctx.currentConfig || DEFAULT_CONFIG,
+  });
+  if (res === null) return { error: 1 };
+  if (res === "..") return { next: w.flow === "advanced" ? "SLICES" : "FLOW" };
+  w.configPatch = res.patch;
+  return { next: res.action === "browser" ? "BROWSER" : "DONE" };
+}
 
-async function runInteractiveWizard({ initialHarness, fixedHarness, session, output, json }) {
-  const w = { harness: initialHarness, flow: "quick", activeSet: new Set(["S0", "S1", "S2", "S3", "S4"]), preConfirmed: false };
-  const ctx = { fixedHarness, session, output, json };
-  let step = w.harness ? "FLOW" : "HARNESS";
-  while (step !== "DONE") {
-    const res = await WIZARD_STEPS[step](w, ctx);
-    if (res.error) return res;
-    step = res.next;
+const WIZARD_STEPS = { HARNESS: runHarnessStep, FLOW: runFlowStep, SLICES: runSlicesStep, CONFIG: runSetupConfigStep };
+
+async function prepareInstallation(w, ctx, paths) {
+  let step = ctx.isHeadless ? "DONE" : w.harness ? "FLOW" : "HARNESS";
+  while (true) {
+    while (step !== "DONE") {
+      const result = await WIZARD_STEPS[step](w, ctx);
+      if (result.error) {
+        emitJsonOrText(ctx.output, ctx.errOut, ctx.options.json, { ok: false, cancelled: true, error: "cancelled", detail: "Interactive selection cancelled." }, "Installation cancelled by operator.\n");
+        return result;
+      }
+      if (result.next === "BROWSER") return { browser: true };
+      step = result.next;
+    }
+    w.slices = ["S0", ...SLICES_CATALOG.map(s => s.id).filter(id => w.flow === "quick" || w.activeSet.has(id))];
+    let plan;
+    try {
+      plan = buildPreviewPlan(ctx, w, paths);
+    } catch (err) {
+      const detail = sanitizeError(err.message);
+      emitJsonOrText(ctx.output, ctx.errOut, ctx.options.json, { ok: false, stage: "preflight", error: "install_failed", detail }, `Error: ${detail}\n`);
+      return { error: 1 };
+    }
+    if (w.configPatch && Object.keys(w.configPatch).length) {
+      ctx.output.write(`  Save settings: ${ctx.configTarget.path}\n`);
+    }
+    const result = await settlePreview(plan, ctx);
+    if (result) return result;
+    step = "CONFIG";
   }
-  const slices = w.flow === "quick"
-    ? ["S0", "S1", "S2", "S3", "S4"]
-    : ["S0", ...SLICES_CATALOG.map((s) => s.id).filter((id) => w.activeSet.has(id))];
-  return { harness: w.harness, flow: w.flow, slices, preConfirmed: w.preConfirmed, activeSet: w.activeSet };
 }
 
 export async function runInit(options = {}, deps = {}) {
@@ -688,6 +693,22 @@ export async function runInit(options = {}, deps = {}) {
   const errOut = deps.stderr || process.stderr;
   const installFn = deps.installHarness || installHarness;
   const doctorFn = deps.runDoctor || runDoctor;
+
+  const openSetup = async defaultHarness => {
+    const { runSetupUiCommand } = await import("../tools/workflow/setup-ui.mjs");
+    return runSetupUiCommand({
+      cwd: deps.cwd || process.cwd(),
+      userHome: resolveUserHomePath(options, env),
+      env,
+      port: options.port,
+      open: !options.noOpen,
+      defaultHarness,
+      projectRoot: options.projectRoot ? resolve(options.projectRoot) : undefined,
+      stdout: output,
+      stderr: errOut,
+    });
+  };
+  if (options.ui) return openSetup(options.harness);
 
   let userHome, existingState = null;
   try {
@@ -700,47 +721,42 @@ export async function runInit(options = {}, deps = {}) {
     return 1;
   }
 
-  const session = createPromptSession({ input: deps.stdin || process.stdin, output: options.json ? null : output, isTTY: deps.isTTY });
+  const session = options.interactive === false || options.json || options.yes ? null
+    : createPromptSession({ input: deps.stdin || process.stdin, output, isTTY: deps.isTTY });
   try {
-    const isHeadless = Boolean(options.interactive === false || !session?.isTTY);
+    const isHeadless = !session?.isTTY;
     const initialRes = resolveInitialHarness({
       options, existingState, userHome, projectRoot: options.projectRoot, env, isHeadless, output, errOut,
     });
     if (initialRes.error) return initialRes.error;
 
-    let wizardState;
-    if (isHeadless) {
-      wizardState = {
-        harness: initialRes.harness,
-        flow: "quick",
-        slices: ["S0", "S1", "S2", "S3", "S4"],
-        preConfirmed: false,
-        isHeadless: true,
-      };
-    } else {
-      wizardState = await runInteractiveWizard({
-        initialHarness: initialRes.harness,
-        fixedHarness: initialRes.fixed,
-        session,
-        output,
-        json: options.json,
-      });
-      if (wizardState.error) {
-        emitJsonOrText(output, errOut, options.json, { ok: false, cancelled: true, error: "cancelled", detail: "Interactive selection cancelled." }, "Installation cancelled by operator.\n");
-        return wizardState.error;
-      }
+    const configCwd = options.projectRoot || deps.cwd || process.cwd();
+    let loadedConfig;
+    try {
+      loadedConfig = loadEffectiveConfig({ cwd: configCwd, userHome, env });
+    } catch (err) {
+      const detail = sanitizeError(err.message);
+      emitJsonOrText(output, errOut, options.json, { ok: false, error: "invalid_config", detail }, `Error: ${detail}\n`);
+      return 1;
     }
-
-    const paths = { targetRoot: null, projectRoot: null, profileOptions: null, priorManaged: undefined };
-    const preview = await runPreviewLoop({ options, existingState, userHome, env, session, output, errOut, installFn, wizardState, paths, isHeadless });
+    const scope = loadedConfig.sources.project.exists ? "project" : "global";
+    const wizardState = {
+      harness: initialRes.harness, flow: "quick", activeSet: new Set(SLICES_CATALOG.map(s => s.id)),
+    };
+    const paths = {};
+    const preview = await prepareInstallation(wizardState, {
+      options, existingState, userHome, env, session, output, errOut, installFn, isHeadless,
+      currentConfig: loadedConfig.config, configTarget: loadedConfig.sources[scope], fixedHarness: initialRes.fixed, json: options.json,
+    }, paths);
+    if (preview.browser) {
+      session.close();
+      return openSetup(wizardState.harness);
+    }
     if (preview.error) return preview.error;
     if (preview.preview) return 0;
-    let previewPlan = preview.plan;
-
-
+    const previewPlan = preview.plan;
     const selectedHarness = wizardState.harness;
     const { targetRoot, projectRoot, profileOptions, priorManaged } = paths;
-    previewPlan.slices = wizardState.slices;
     let plan = null;
     let lock = null;
     let journal = null;
@@ -824,13 +840,39 @@ export async function runInit(options = {}, deps = {}) {
         detail: `${plan.preservedAssets.count} assets preserved. ${plan.preservedAssets.detail}`,
       });
       const finalReadiness = summarizeDoctorReadiness(doctorResult);
-      printInitSuccess(output, options, { ok, readiness: finalReadiness, selectedHarness, savedState, statePath, plan, doctorResult });
-      return ok ? 0 : 1;
+      let setupConfig = null;
+      let configError = null;
+      if (ok && wizardState.configPatch && Object.keys(wizardState.configPatch).length > 0) {
+        try {
+          const saved = saveSetupConfig({
+            cwd: configCwd,
+            userHome,
+            env,
+            scope,
+            patch: wizardState.configPatch,
+          });
+          setupConfig = { scope: saved.scope, path: saved.path };
+        } catch (err) {
+          configError = sanitizeError(err.message);
+        }
+      }
+      printInitSuccess(output, options, {
+        ok,
+        readiness: finalReadiness,
+        selectedHarness,
+        savedState,
+        statePath,
+        plan,
+        doctorResult,
+        setupConfig,
+        configError,
+      });
+      return ok && !configError ? 0 : 1;
     } finally {
       if (lock) lock.release();
     }
   } finally {
-    session.close();
+    session?.close();
   }
 }
 
@@ -1239,10 +1281,10 @@ export function printCliHelp(output = process.stdout) {
 nullform — NULLFORM WORKFLOW CLI (v${ver})
 
 Usage:
-  nullform setup [--harness <name>] [--yes] [--dry-run] [--json]
+  nullform setup [--harness <name>] [--yes] [--dry-run] [--json] [--ui] [--port N] [--no-open]
   nullform init [options]
   nullform workflow <on|off|toggle-status|start|check|close|...> [args...]
-  nullform config <show|init|get|set|validate|reset|path> [--global|--project] [--json]
+  nullform config <show|init|get|set|validate|reset|path|ui> [--global|--project] [--json]
   nullform factory <start|plan|review|decide|status|stats> [--task <slug>] [--input <file.json>]
   nullform floorplan <setup|scan|build|refresh|export>
   nullform inspect --harness <name> [--host-home <dir>] [--host-manifest <file>] [--probe]
@@ -1260,14 +1302,14 @@ Usage:
   nullform --help
 
 Commands:
-  setup         Detect harnesses with reasons, print plan, confirm, install (agent-friendly; --yes/--dry-run)
-  init          Select harness (interactive menu or --harness), preview plan, install adapter & save state
+  setup         Detect harnesses with reasons, print plan, confirm, install; --ui opens browser setup
+  init          Select harness, preview plan, install adapter & save state, configure workflow and roles
   inspect       Read-only profile facts and evidence-aware decisions; optional bounded native probe
   heal          Diagnose with doctor, apply allow-listed repairs, re-verify (self-healing; --dry-run)
   doctor        Verify installed workflow assets and selected native harness integration
   update        Check npm registry, update global package and re-apply saved installation
   workflow      Enable/disable workflow (on, off, toggle-status) or execute core gates (start, artifact, check, close, check-ci, stage-b, metrics)
-  config        Inspect, initialize, edit, validate, or reset JSON configuration (~/.nullform/config.json & .nullform.json)
+  config        Inspect, initialize, edit, validate, reset, or open browser UI for JSON configuration (~/.nullform/config.json & .nullform.json)
   capabilities  Inspect supported configuration adapters, core workflow runtime, and execution boundaries
   quality       Stack-aware static analysis: detect, plan, install, check, baseline (cognitive-complexity ratchet)
   evidence      Report verifiable development quality evidence and historical limitations
@@ -1284,6 +1326,14 @@ Init Options:
   --yes, -y          Confirm installation without interactive prompt
   --dry-run          Preview installation plan without modifying target or state
   --json             Output structured JSON result
+  --ui               Open the local browser setup/configurator instead of the CLI installer
+  --port <n>         Setup UI port (0 = choose a free port)
+  --no-open          Print the setup UI URL without opening a browser
+
+Setup UI & Config Options:
+  nullform setup --ui [--harness <name>] [--port <n>] [--no-open]
+  nullform config ui [--project|--global] [--port <n>] [--no-open]
+  The UI binds to 127.0.0.1 with a per-run token, validates every change, and stores no secrets.
 
 Doctor Options:
   --user-home <dir>  User home directory containing .nullform/installation.json

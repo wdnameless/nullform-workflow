@@ -10,6 +10,8 @@ import { join, resolve, relative } from "node:path";
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { sanitizeError, readInstallationState, writeInstallationState, readLocalVersion } from "./self-update.mjs";
 import { installHarness, discoverCandidatesDetailed, SUPPORTED_HARNESSES } from "./install-harness.mjs";
 import { resolveHostHome } from "./installation/profiles.mjs";
@@ -17,7 +19,7 @@ import { runDoctor } from "./doctor.mjs";
 
 
 /** Корень установленного пакета: источник файлов для восстановления. */
-const PACKAGE_ROOT = resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/, "")), "..");
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const DEFAULT_ROOT_HOME = (harness, userHome) => join(userHome, `.nullform`, harness);
 
@@ -66,12 +68,46 @@ export function formatSetupPlan({ detected, chosen, root, projectRoot, actions }
  * R05/R06. `--dry-run` never writes; `--yes` skips the prompt but the plan is
  * always printed so an agent transcript contains what was decided.
  */
+async function confirmSetupPlan(plan, deps) {
+  if (deps.confirm) return deps.confirm(plan);
+  const input = deps.stdin || process.stdin;
+  const output = deps.stdout || process.stdout;
+  const rl = createInterface({ input, output, terminal: Boolean(input.isTTY) });
+  return new Promise((resolveConfirm) => {
+    let settled = false;
+    rl.once("close", () => {
+      if (!settled) resolveConfirm(false);
+    });
+    rl.question("Proceed with installation? [y/N]: ", (answer) => {
+      settled = true;
+      rl.close();
+      const normalized = String(answer || "").trim().toLowerCase();
+      resolveConfirm(normalized === "y" || normalized === "yes");
+    });
+  });
+}
+
 export async function runSetup(options = {}, deps = {}) {
   const { env, emit: baseEmit, userHome: baseHome } = commandContext(deps);
   const installFn = deps.installHarness || installHarness;
   const emit = (payload, text, toStderr = false) => baseEmit(options.json, payload, text, toStderr);
   const userHome = options.userHome ? resolve(options.userHome) : baseHome;
   const projectRoot = options.projectRoot ? resolve(options.projectRoot) : null;
+  if (options.ui) {
+    const { runSetupUiCommand } = await import("./workflow/setup-ui.mjs");
+    return runSetupUiCommand({
+      cwd: deps.cwd || process.cwd(),
+      userHome,
+      env,
+      port: options.port,
+      open: !options.noOpen,
+      defaultHarness: options.harness || null,
+      projectRoot,
+      scope: options.scope || null,
+      stdout: deps.stdout || process.stdout,
+      stderr: deps.stderr || process.stderr,
+    });
+  }
 
   let detected = [];
   try {
@@ -123,19 +159,19 @@ export async function runSetup(options = {}, deps = {}) {
   ];
 
   const plan = { detected, chosen, root, projectRoot, hostHome, actions };
-  emit({ ok: true, dryRun: Boolean(options.dryRun), ...plan }, formatSetupPlan(plan));
+  if (!options.json || options.dryRun) emit({ ok: true, dryRun: Boolean(options.dryRun), ...plan }, formatSetupPlan(plan));
 
   if (options.dryRun) return 0;
 
   if (!options.yes) {
-    if (!options.isTTY) {
+    const isTTY = options.isTTY ?? Boolean((deps.stdin || process.stdin).isTTY || env.NULLFORM_FORCE_TTY === "1");
+    if (!isTTY || options.json || options.interactive === false) {
       const msg = "Refusing to write without confirmation in a non-interactive session. Re-run with --yes after reviewing the plan above.";
       emit({ ok: false, error: "confirmation_required", ...plan, detail: msg }, `setup error: ${msg}\n`, true);
       return 1;
     }
-    // The plan was printed above; a human at a TTY can now answer.
-    const answer = await deps.confirm?.(plan);
-    if (answer === false) {
+    const answer = await confirmSetupPlan(plan, deps);
+    if (!answer) {
       emit({ ok: false, cancelled: true, ...plan }, "setup: cancelled by operator; nothing written.\n", true);
       return 1;
     }

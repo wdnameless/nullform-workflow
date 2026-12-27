@@ -126,7 +126,7 @@ test("init interactive menu selects harness, previews plan, confirms and persist
   try {
     const installCalls = [];
     let doctorArgs = null;
-    const io = createIO("3\ny\n", true);
+    const io = createIO("3\nquick\n1\ny\n", true);
 
     const code = await main(["init", "--root", customRoot, "--user-home", tmpHome], {
       ...io,

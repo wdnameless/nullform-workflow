@@ -67,6 +67,26 @@
         "verifyLessonFilesUnchanged": { "type": "boolean" }
       }
     },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Portable agent role-to-model assignments. Empty string means the harness default.",
+      "properties": {
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "orchestrator": { "$ref": "#/$defs/modelSelector" },
+            "designer": { "$ref": "#/$defs/modelSelector" },
+            "fixer": { "$ref": "#/$defs/modelSelector" },
+            "reviewer": { "$ref": "#/$defs/modelSelector" },
+            "oracle": { "$ref": "#/$defs/modelSelector" },
+            "explorer": { "$ref": "#/$defs/modelSelector" },
+            "librarian": { "$ref": "#/$defs/modelSelector" }
+          }
+        }
+      }
+    },
     "floorplan": {
       "type": "object",
       "additionalProperties": false,
@@ -97,6 +117,14 @@
         "forbidUnsolicitedPaidCalls": { "type": "boolean" },
         "forbidSilentTestWeakening": { "type": "boolean" }
       }
+    }
+  },
+  "$defs": {
+    "modelSelector": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._/-]*(?::[a-z][a-z0-9-]{0,31})?)?$",
+      "description": "Exact provider/model[:effort] selector, or empty string for the harness default. No secrets, commas, or fallback lists."
     }
   }
 }

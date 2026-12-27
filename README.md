@@ -32,36 +32,75 @@
 
 ## Установка за 1 минуту
 
-Требуется **Node.js ≥ 20.19** (и Git для worktrees / Floorplan).
+Нужны **Node.js ≥ 20.19**, npm, доступ к GitHub и npm, право записи в глобальный префикс npm и его каталог команд в `PATH`. Сам клиент и доступ к модели настраиваются отдельно. Git нужен для worktrees и Floorplan.
 
-### Вариант 1 — Полный CLI-харнесс (рекомендуется)
+### Одной командой из `master`
 
-Даёт исполняемые гейты `factory` / `workflow`, мгновенный выключатель `on/off`, валидируемый JSON-конфиг, `doctor`, `floorplan` и локальную статистику пойманных дефектов.
+Откройте каталог проекта. Пример для **Codex** (Bash, zsh, cmd или PowerShell 7+):
 
-```bash
-npm install -g --ignore-scripts nullform-workflow
-nullform init       # выберите ваш харнесс (или: nullform setup --yes)
-nullform doctor     # fail=0 -> OK
+```sh
+npm install -g --ignore-scripts https://codeload.github.com/wdnameless/nullform-workflow/tar.gz/refs/heads/master && nullform init --harness codex --yes && nullform doctor --skip-release-check && nullform factory stats
 ```
 
-Установка из клона репозитория:
+Замените `codex` на `claude`, `opencode`, `cursor`, `omp`, `openclaw`, `hermes` или `openhuman`. Для Cursor запускайте из корня нужного проекта: правила записываются в `.cursor/rules`. Для Windows PowerShell 5.1 выполняйте части между `&&` последовательно, останавливаясь при ненулевом `$LASTEXITCODE`. Для воспроизводимой установки замените `refs/heads/master` на проверенный SHA коммита.
 
-```bash
-git clone https://github.com/wdnameless/nullform-workflow.git
-cd nullform-workflow
-npm ci --ignore-scripts
-node bin/nullform.mjs init
+`--yes` разрешает установку без вопросов, включая запись адаптера в файлы инструкций клиента. Для предварительного просмотра после установки CLI: `nullform init --harness codex --dry-run --no-interactive`. Для выбора настроек вместо `--yes` запустите `nullform init` или `nullform setup --ui`.
+
+**Как понять результат:** все команды должны завершиться с кодом `0`, `doctor` — без `fail`, а `factory stats` — вернуть локальную статистику (нули на первом запуске нормальны). `warn` и `setup` требуют проверки указанных пунктов. Это проверяет файлы и CLI, не авторизацию или ответ модели. Перезапустите клиент, откройте новый чат в проекте и попросите: «Покажи путь к подключённому `core/FACTORY.md`, выполни `nullform workflow toggle-status` и сообщи результат». Ожидается `Nullform Workflow: ON`; существующий выключенный workflow не включается автоматически.
+
+### Текст для агента
+
+Скопируйте целиком в чат агента с доступом к терминалу:
+
+```text
+Установи Nullform Workflow из master для текущего клиента в этом проекте.
+Проверь node -v (нужен >=20.19), npm -v, PATH и доступность глобального префикса без sudo.
+Определи клиент: claude, codex, opencode, cursor, omp, openclaw, hermes или openhuman.
+Если выбор неоднозначен — спроси меня. Не ставь все адаптеры сразу.
+Выполни npm install -g --ignore-scripts https://codeload.github.com/wdnameless/nullform-workflow/tar.gz/refs/heads/master
+В корне проекта запусти nullform init --harness ИМЯ --dry-run --no-interactive --json
+с выбранным именем вместо ИМЯ. Проверь пути, конфликты и существующие инструкции.
+При конфликте остановись и покажи его. Не удаляй мои настройки, не применяй --force.
+Если план безопасен, выполни nullform init --harness ИМЯ --yes --json.
+Затем nullform doctor --skip-release-check --json, nullform config validate,
+nullform workflow toggle-status и nullform factory stats.
+Запусти также node "<root>/bin/nullform.mjs" factory stats, подставив root из результата init.
+При ненулевом коде остановись и объясни ошибку. Не запрашивай ключи и не вызывай модель.
+Сообщи версию, клиент, пути установки, статус workflow, ошибки и предупреждения doctor.
+Не называй клиент готовым без проверки в новой сессии. Напомни о перезапуске.
 ```
 
-### Вариант 2 — Только Skill (без установки CLI)
+Для повторной настройки: `nullform config ui`. Команда выше берёт текущую ветку, а не последнюю публикацию `nullform-workflow` в npm.
+
+### Только Skill (без установки CLI)
 
 ```bash
 npx skills add wdnameless/nullform-workflow --skill nullform
 ```
 
-Перезапустите агент. Skill передаёт правила и протокол в агент, но не устанавливает бинарник `nullform` (для исполняемых гейтов и выключателя адаптеров используйте Вариант 1).
+Перезапустите агент. Skill передаёт правила и протокол, но не устанавливает CLI `nullform`.
 
 📖 Подробный гайд установки, диагностики и самолечения (`nullform setup`, `nullform heal`, `nullform update`): **[docs/SETUP.md](docs/SETUP.md)**.
+
+---
+
+## Первый запуск: интерактивная настройка
+
+Nullform больше не «чёрный ящик»: после установки CLI вы проходите быстрый мастер.
+
+**В терминале (`nullform init` в TTY; `setup` только показывает план и запрашивает подтверждение):**
+1. Выбор харнесса и способа установки.
+2. `First-run setup`: `1` — рекомендованные настройки, `2` — настроить язык, режим, политику комментариев и модели для ролей, `3` — пропустить, `html` — перейти в браузерный мастер.
+3. Проверьте план и путь записи перед подтверждением. При наличии `.nullform.json` мастер меняет настройки проекта, иначе — `~/.nullform/config.json`. Для ручного выбора файла используйте `nullform config ui`.
+
+**В браузере (`nullform setup --ui` или `nullform config ui`):**
+- шаг 1 — харнесс: автоопределение, установка/переустановка, статус `doctor`;
+- шаг 2 — workflow: режим `factory` / `lite` / `strict`, язык, intake, критика, комментарии;
+- шаг 3 — роли агентов и модели: `orchestrator`, `designer`, `fixer`, `reviewer`, `oracle`, `explorer`, `librarian`;
+- шаг 4 — инженерные стандарты, ревью, обучение, Floorplan, OMP-расширение и guardrails;
+- шаг 5 — diff изменений, выбор scope (`~/.nullform/config.json` или `.nullform.json`) и атомарное сохранение.
+
+Сервер UI слушает только `127.0.0.1`, по умолчанию выбирает свободный порт и использует токен на время запуска. Остановка — Ctrl+C. Не вводите ключи доступа. Формат модели — `provider/model[:effort]`, пустое значение означает выбор клиента. `factory start` возвращает назначения в `policy.roles`. Nullform не проверяет каталог провайдера и не меняет модель чата; применение назначений зависит от клиента.
 
 ---
 
@@ -109,6 +148,9 @@ nullform config set coding.commentsPolicy why-only --project
 nullform config set mode strict --project                  # включить строгий режим T0–T3
 nullform config validate                                   # проверить валидность JSON и схемы
 nullform config reset --project                            # сбросить к дефолтам
+nullform config ui                                         # локальный HTML-мастер настройки
+nullform config set agents.roles.oracle anthropic/claude-opus:high --global
+nullform config set agents.roles.fixer openai/gpt-5-mini --project
 ```
 
 Вы также можете настраивать Nullform естественным языком через агента (например: *«Разреши комментарии why-only в этом проекте и включи adversarial-ревью»*). Агент следует строгим правилам из **[`core/CONFIG.md`](core/CONFIG.md)**: никогда не меняет конфиг без вашего запроса, предупреждает перед ослаблением гейтов безопасности и применяет изменения только через валидирующий CLI.
@@ -158,6 +200,17 @@ nullform config reset --project                            # сбросить к
     "requireExplicitHumanApproval": true,
     "maxRecalledLessons": 5,
     "verifyLessonFilesUnchanged": true
+  },
+  "agents": {
+    "roles": {
+      "orchestrator": "",
+      "designer": "",
+      "fixer": "",
+      "reviewer": "",
+      "oracle": "",
+      "explorer": "",
+      "librarian": ""
+    }
   },
   "floorplan": {
     "enabled": true,

@@ -9,9 +9,22 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const cli = fileURLToPath(new URL('../../bin/nullform.mjs', import.meta.url));
+
+test('standalone OMP runtime loads role configuration without the source tree', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'omp-runtime-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [path, content] of prepareOmpRuntime(root)) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+  writeFileSync(join(root, '.nullform.json'), JSON.stringify({ agents: { roles: { fixer: 'local/code' } } }));
+  const file = join(root, 'extensions', 'nullform-adaptive', 'workflow', 'config.mjs');
+  const { loadEffectiveConfig } = await import(pathToFileURL(file).href);
+  assert.equal(loadEffectiveConfig({ cwd: root, userHome: root }).config.agents.roles.fixer, 'local/code');
+});
 
 function isolatedOmp(t, baseUrl = 'https://offline.invalid/v1') {
   const root = mkdtempSync(join(tmpdir(), 'adaptive-omp-'));

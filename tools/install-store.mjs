@@ -30,7 +30,11 @@ export function isPreparedStore(targetRoot, expectedVersion = readLocalVersion(R
       storeVersion = readFileSync(join(targetRoot, "VERSION"), "utf8").trim();
     }
     if (!storeVersion || !expectedVersion) return false;
-    return storeVersion === expectedVersion;
+    return storeVersion === expectedVersion && [
+      "bin/nullform.mjs", "tools/harness-matrix.json", "tools/workflow/factory.mjs",
+      "tools/workflow/agent-roles.mjs", "tools/workflow/onboarding.mjs", "tools/workflow/setup-ui.mjs",
+      "tools/workflow/ui/setup.html", "tools/workflow/ui/setup.css", "tools/workflow/ui/setup.js",
+    ].every(file => existsSync(join(targetRoot, file)));
   } catch {
     return false;
   }

@@ -40,6 +40,17 @@
     "maxRecalledLessons": 5,
     "verifyLessonFilesUnchanged": true
   },
+  "agents": {
+    "roles": {
+      "orchestrator": "",
+      "designer": "",
+      "fixer": "",
+      "reviewer": "",
+      "oracle": "",
+      "explorer": "",
+      "librarian": ""
+    }
+  },
   "floorplan": {
     "enabled": true,
     "defaultInclude": ["flows", "notes"]

@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="nullform-token" content="__NULLFORM_TOKEN__">
+<title>Nullform Workflow — Setup</title>
+<link rel="stylesheet" href="/setup.css">
+<script src="/setup.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">N</span>
+    <div>
+      <strong>Nullform Workflow</strong>
+      <span>Interactive setup</span>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="save-state" class="pill" data-state="idle">No changes</span>
+    <button id="theme-toggle" class="btn ghost" type="button">Theme: Auto</button>
+  </div>
+</header>
+
+<main class="shell">
+  <aside class="steps" aria-label="Setup steps">
+    <button class="step is-active" type="button" data-step="harness">
+      <span class="step-num">01</span>
+      <span class="step-copy"><strong>Harness</strong><small>Detect or install</small></span>
+    </button>
+    <button class="step" type="button" data-step="workflow">
+      <span class="step-num">02</span>
+      <span class="step-copy"><strong>Workflow</strong><small>Mode, intake, comments</small></span>
+    </button>
+    <button class="step" type="button" data-step="roles">
+      <span class="step-num">03</span>
+      <span class="step-copy"><strong>Agent roles</strong><small>Assign models</small></span>
+    </button>
+    <button class="step" type="button" data-step="standards">
+      <span class="step-num">04</span>
+      <span class="step-copy"><strong>Standards &amp; safety</strong><small>Review, checks, guardrails</small></span>
+    </button>
+    <button class="step" type="button" data-step="review">
+      <span class="step-num">05</span>
+      <span class="step-copy"><strong>Review &amp; save</strong><small>Confirm changes</small></span>
+    </button>
+  </aside>
+
+  <section class="workspace">
+    <div id="banner" class="banner" hidden></div>
+
+    <section class="panel is-active" data-panel="harness">
+      <div class="panel-head">
+        <p class="eyebrow">Step 1</p>
+        <h1>Choose your harness</h1>
+        <p class="lead">Nullform detects known harnesses on this machine. Install the managed workflow files, then configure how the agent works.</p>
+      </div>
+
+      <div id="install-status" class="status-card">
+        <div class="status-icon" aria-hidden="true"></div>
+        <div>
+          <strong id="install-title">Checking installation…</strong>
+          <p id="install-detail" class="muted"></p>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="field">
+          <label for="harness-select">Target harness</label>
+          <select id="harness-select"></select>
+        </div>
+        <div class="field">
+          <label for="project-root">Project root <span class="hint">optional; used by project-scoped harnesses</span></label>
+          <input id="project-root" type="text" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Detected on this machine</span>
+        <div id="detected-list" class="detected"></div>
+      </div>
+
+      <div class="notice">
+        Installation writes the selected harness adapter and workflow assets, then saves installation state. Restart the harness client after installing so it reads the updated instructions.
+      </div>
+
+      <div class="actions-row">
+        <button id="install-btn" class="btn primary" type="button">Install selected harness</button>
+        <button id="install-refresh" class="btn" type="button">Refresh status</button>
+        <button class="btn" type="button" data-next="workflow">Continue to workflow</button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="workflow">
+      <div class="panel-head">
+        <p class="eyebrow">Step 2</p>
+        <h1>Workflow behavior</h1>
+        <p class="lead">Pick how strict the default development loop is and how the agent should interview, critique, and write code.</p>
+      </div>
+
+      <div class="grid two">
+        <label class="switch-row">
+          <input type="checkbox" data-config="enabled">
+          <span><strong>Workflow enabled</strong><small>Master switch for factory gates and installed adapters.</small></span>
+        </label>
+        <div class="field">
+          <label for="language-select">Language</label>
+          <select id="language-select" data-config="language">
+            <option value="auto">Auto — match the user</option>
+            <option value="ru">Russian</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+      </div>
+
+      <fieldset class="fieldset">
+        <legend>Mode</legend>
+        <div class="choice-grid">
+          <label class="choice"><input type="radio" name="mode" value="factory" data-config="mode"><span><strong>Factory</strong><small>Intake, plan, implementation, review, human acceptance. Default.</small></span></label>
+          <label class="choice"><input type="radio" name="mode" value="lite" data-config="mode"><span><strong>Lite</strong><small>Verification and review without the formal interview.</small></span></label>
+          <label class="choice"><input type="radio" name="mode" value="strict" data-config="mode"><span><strong>Strict</strong><small>Adds T0–T3 lanes, OpenSpec, and blind Oracle acceptance.</small></span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="fieldset">
+        <legend>Intake &amp; critique</legend>
+        <div class="grid two">
+          <label class="switch-row"><input type="checkbox" data-config="intake.enabled"><span><strong>Structured intake</strong><small>Ask material questions before coding.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="intake.groupInSingleRound"><span><strong>Group questions</strong><small>One grouped interview round when possible.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="intake.skipWhenClear"><span><strong>Skip when clear</strong><small>Do not interview when the task is already unambiguous.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="intake.proactiveCritique"><span><strong>Constructive critique</strong><small>Challenge weak or risky requirements and propose stronger defaults.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="intake.warnOnImpossible"><span><strong>Impossibility warning</strong><small>Stop and warn plainly when a request cannot be done.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="intake.raiseToQualityStandard"><span><strong>Raise to quality standard</strong><small>Turn vague requests into clear engineering contracts.</small></span></label>
+        </div>
+        <div class="field narrow">
+          <label for="max-questions">Maximum intake questions</label>
+          <input id="max-questions" type="number" min="0" max="20" step="1" data-config="intake.maxQuestions">
+        </div>
+      </fieldset>
+
+      <fieldset class="fieldset">
+        <legend>Code comments</legend>
+        <div class="grid two">
+          <div class="field">
+            <label for="comments-policy">Comments policy</label>
+            <select id="comments-policy" data-config="coding.commentsPolicy">
+              <option value="none">None — license headers and tool pragmas only</option>
+              <option value="why-only">Why only — non-obvious invariants and workarounds</option>
+              <option value="standard">Standard — normal engineering comments</option>
+            </select>
+          </div>
+          <label class="switch-row"><input type="checkbox" data-config="coding.allowDocstrings"><span><strong>Allow docstrings</strong><small>Permit docstrings when comments are restricted.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="coding.forbidCommentedOutCode"><span><strong>Forbid commented-out code</strong><small>Rely on Git history instead.</small></span></label>
+        </div>
+      </fieldset>
+
+      <div class="actions-row">
+        <button class="btn" type="button" data-prev="harness">Back</button>
+        <button class="btn primary" type="button" data-next="roles">Continue to agent roles</button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="roles">
+      <div class="panel-head">
+        <p class="eyebrow">Step 3</p>
+        <h1>Agent roles &amp; models</h1>
+        <p class="lead">Assign a model to each role. Leave a role blank to use the harness default. Selectors use <code>provider/model</code> or <code>provider/model:effort</code>.</p>
+      </div>
+
+      <div class="notice">
+        Nullform stores the assignment in portable JSON and passes it to the agent in the factory policy. Harnesses with native per-role model selection may use it directly; harnesses without it keep their own default. Never put API keys or tokens here.
+      </div>
+
+      <div class="bulk-row">
+        <div class="field grow">
+          <label for="bulk-model">Set every role to one model</label>
+          <input id="bulk-model" type="text" placeholder="provider/model[:effort]" autocomplete="off" spellcheck="false">
+        </div>
+        <button id="apply-bulk" class="btn" type="button">Apply to all</button>
+        <button id="clear-roles" class="btn ghost" type="button">Clear all</button>
+      </div>
+
+      <div id="role-list" class="role-list"></div>
+
+      <div class="actions-row">
+        <button class="btn" type="button" data-prev="workflow">Back</button>
+        <button class="btn primary" type="button" data-next="standards">Continue to standards</button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="standards">
+      <div class="panel-head">
+        <p class="eyebrow">Step 4</p>
+        <h1>Standards, review &amp; safety</h1>
+        <p class="lead">Defaults are conservative. Disabling verification or safety checks is allowed but clearly warned.</p>
+      </div>
+
+      <div id="safety-warning" class="banner warn" hidden></div>
+
+      <details class="group" open>
+        <summary>Coding discipline</summary>
+        <div class="grid two">
+          <label class="switch-row"><input type="checkbox" data-config="coding.solutionLadder"><span><strong>Solution ladder</strong><small>Prefer existing code, standard library, platform, installed dependencies, then minimal new code.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="coding.noUnrequestedDependencies"><span><strong>No unrequested dependencies</strong><small>Do not add packages unless the task asks for them.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="coding.preserveUnrelatedEdits"><span><strong>Preserve unrelated edits</strong><small>Do not revert other people's work.</small></span></label>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary>Execution &amp; review</summary>
+        <div class="grid two">
+          <div class="field">
+            <label for="max-attempts">Max review attempts</label>
+            <input id="max-attempts" type="number" min="1" max="10" step="1" data-config="execution.maxReviewAttempts">
+          </div>
+          <div class="field">
+            <label for="check-timeout">Check timeout (ms)</label>
+            <input id="check-timeout" type="number" min="5000" max="600000" step="1000" data-config="execution.checkTimeoutMs">
+          </div>
+          <div class="field">
+            <label for="delegation-select">Delegation</label>
+            <select id="delegation-select" data-config="execution.delegation">
+              <option value="native-first">Native-first</option>
+              <option value="single-agent">Single agent</option>
+              <option value="worktrees">Worktrees</option>
+            </select>
+          </div>
+          <label class="switch-row"><input type="checkbox" data-config="execution.requireActualChange"><span><strong>Require actual change</strong><small>Reject reviews with no product diff.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="execution.requireAcceptanceCard"><span><strong>Require acceptance card</strong><small>Stop at human acceptance before closing.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="review.selfReviewRequired"><span><strong>Self-review required</strong><small>Inspect the diff against the plan before review.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="review.adversarialMode"><span><strong>Adversarial review</strong><small>Actively hunt edge cases and failure modes.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="review.strictQualityGates"><span><strong>Strict quality gates</strong><small>Be more conservative about passing checks.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="review.requireFrozenStageB"><span><strong>Require frozen Stage B</strong><small>Strict mode test simplification gate.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="review.requireBlindOracle"><span><strong>Require blind Oracle</strong><small>Independent acceptance for strict work.</small></span></label>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary>Learning &amp; Floorplan</summary>
+        <div class="grid two">
+          <label class="switch-row"><input type="checkbox" data-config="learning.enabled"><span><strong>Verified lessons</strong><small>Recall project lessons after explicit approval.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="learning.requireExplicitHumanApproval"><span><strong>Require human approval</strong><small>Never save lessons without an explicit acceptance.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="learning.verifyLessonFilesUnchanged"><span><strong>Verify lesson files</strong><small>Skip stale lessons when related files changed.</small></span></label>
+          <div class="field">
+            <label for="max-lessons">Max recalled lessons</label>
+            <input id="max-lessons" type="number" min="0" max="20" step="1" data-config="learning.maxRecalledLessons">
+          </div>
+          <label class="switch-row"><input type="checkbox" data-config="floorplan.enabled"><span><strong>Floorplan enabled</strong><small>Allow architecture map commands.</small></span></label>
+          <div class="field">
+            <span class="label">Floorplan default export parts</span>
+            <div class="checks-inline">
+              <label><input type="checkbox" data-array-config="floorplan.defaultInclude" value="flows"> flows</label>
+              <label><input type="checkbox" data-array-config="floorplan.defaultInclude" value="notes"> notes</label>
+              <label><input type="checkbox" data-array-config="floorplan.defaultInclude" value="recent"> recent</label>
+              <label><input type="checkbox" data-array-config="floorplan.defaultInclude" value="health"> health</label>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="group">
+        <summary>OMP extension</summary>
+        <div class="grid two">
+          <label class="switch-row"><input type="checkbox" data-config="omp.adaptiveExtension"><span><strong>Adaptive extension</strong><small>Context projection, resource meter, stop checks.</small></span></label>
+          <div class="field">
+            <label for="omp-profile">OMP profile</label>
+            <select id="omp-profile" data-config="omp.profile">
+              <option value="auto">Auto</option>
+              <option value="guided">Guided</option>
+              <option value="autonomous">Autonomous</option>
+              <option value="strict">Strict</option>
+            </select>
+          </div>
+          <label class="switch-row"><input type="checkbox" data-config="omp.contextProjection"><span><strong>Context projection</strong><small>Summarize oversized tool results.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="omp.autoCheckOnStop"><span><strong>Auto check on stop</strong><small>Run verification when a session stops.</small></span></label>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary>Safety guardrails</summary>
+        <div class="grid two">
+          <label class="switch-row"><input type="checkbox" data-config="safety.confirmDestructiveGit"><span><strong>Confirm destructive Git</strong><small>Never reset or discard work without permission.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="safety.redactSecrets"><span><strong>Redact secrets</strong><small>Keep credentials out of logs and config.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="safety.forbidUnsolicitedPaidCalls"><span><strong>No unsolicited paid calls</strong><small>Do not spend money or run background inference.</small></span></label>
+          <label class="switch-row"><input type="checkbox" data-config="safety.forbidSilentTestWeakening"><span><strong>No silent test weakening</strong><small>Never weaken tests or checkers to get green.</small></span></label>
+        </div>
+      </details>
+
+      <div class="actions-row">
+        <button class="btn" type="button" data-prev="roles">Back</button>
+        <button class="btn primary" type="button" data-next="review">Review changes</button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="review">
+      <div class="panel-head">
+        <p class="eyebrow">Step 5</p>
+        <h1>Review &amp; save</h1>
+        <p class="lead">Only the settings you changed are written. The file is validated before an atomic save.</p>
+      </div>
+
+      <fieldset class="fieldset">
+        <legend>Save scope</legend>
+        <div class="choice-grid two">
+          <label class="choice"><input type="radio" name="config-scope" value="global"><span><strong>Personal (global)</strong><small id="global-path">~/.nullform/config.json</small></span></label>
+          <label class="choice"><input type="radio" name="config-scope" value="project"><span><strong>Project</strong><small id="project-path">.nullform.json</small></span></label>
+        </div>
+      </fieldset>
+
+      <div class="diff-card">
+        <div class="diff-head"><strong>Pending changes</strong><span id="diff-count" class="pill">0</span></div>
+        <div id="diff-list" class="diff-list"></div>
+      </div>
+
+      <div class="actions-row">
+        <button class="btn" type="button" data-prev="standards">Back</button>
+        <button id="save-btn" class="btn primary" type="button">Save configuration</button>
+        <button id="reload-btn" class="btn ghost" type="button">Reload from disk</button>
+      </div>
+
+      <div class="next-card">
+        <strong>After saving</strong>
+        <ol>
+          <li>Restart the harness client so it loads the updated instructions.</li>
+          <li>Run <code>nullform doctor</code> to verify the installation.</li>
+          <li>Use <code>/nullform workflow off</code> or <code>nullform workflow off</code> to pause the workflow at any time.</li>
+        </ol>
+      </div>
+    </section>
+  </section>
+</main>
+
+<footer class="footer">Local-only setup server · loopback binding · validated config writes · no secrets stored</footer>
+
+<template id="role-template">
+  <div class="role-row">
+    <div class="role-copy">
+      <div class="role-title"><strong class="role-name"></strong><code class="role-id"></code></div>
+      <p class="role-desc"></p>
+    </div>
+    <div class="role-input">
+      <input type="text" autocomplete="off" spellcheck="false" placeholder="harness default">
+      <span class="invalid" hidden>Use provider/model[:effort]</span>
+    </div>
+  </div>
+</template>
+</body>
+</html>

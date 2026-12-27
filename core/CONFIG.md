@@ -19,7 +19,10 @@ nullform config get <dot.path>                  # Read a single effective settin
 nullform config set <dot.path> <value> [--global | --project]
 nullform config validate [--global | --project] # Validate config syntax and schema
 nullform config reset [--global | --project]    # Restore clean defaults
+nullform config ui [--global | --project]       # Open local browser setup (roles, models, standards, safety)
 ```
+
+First-run install has two interactive surfaces: `nullform init` walks the terminal quick setup (harness, flow, mode/language/comments, role models), and `nullform setup --ui` or `nullform config ui` opens the local browser setup UI in the Floorplan visual style. The UI binds to `127.0.0.1` with a per-run token, validates every write, and never stores credentials.
 
 ## Chat Slash Commands
 
@@ -57,5 +60,18 @@ When the user writes any of these in chat:
 | `execution.maxReviewAttempts` | `3` | Maximum failed `factory review` rounds before marking the task `blocked` (1–10). |
 | `execution.checkTimeoutMs` | `60000` | Total check timeout in milliseconds for `factory review` (5000–600000). |
 | `learning.maxRecalledLessons` | `5` | Maximum verified project lessons recalled on `factory start` (0–20). |
+| `agents.roles.<role>` | `""` | Portable model intent per role (`orchestrator`, `designer`, `fixer`, `reviewer`, `oracle`, `explorer`, `librarian`). Value is exact `provider/model[:effort]` or `""` for harness default; no commas, fallback lists, or secrets. Passed to the agent in `factory start` `policy.roles`. |
 | `omp.adaptiveExtension` | `true` | Enable/disable OMP adaptive extension hooks (context projection, resource meter, stop verification). |
 | `safety.*` | all `true` | Guardrails: destructive Git confirmation, secret redaction, no unsolicited paid calls, no silent test weakening. |
+
+## Agent Role Models
+
+Role assignments are portable intent stored in the same layered config, for example:
+
+```bash
+nullform config set agents.roles.oracle anthropic/claude-opus:high --global
+nullform config set agents.roles.fixer openai/gpt-5-mini --project
+nullform config get agents.roles.oracle
+```
+
+`nullform config ui` / `nullform setup --ui` exposes the same fields interactively. Nullform does not know which models a provider exposes and never validates credentials. Harnesses with native per-role model selection may use the assignments directly; others keep their default. Blank clears the override. Use the harness's own role editor when you need provider-catalog validation or native agent overrides (for OMP, `node tools/daily-roles.mjs` is documented in `docs/OMP-ADVANCED.md`).

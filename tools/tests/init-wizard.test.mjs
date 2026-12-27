@@ -117,7 +117,7 @@ test("wizard quick-path: selects harness, quick flow, previews plan, installs al
   const tmpHome = createTempDir("wizard-quick-");
   try {
     const installCalls = [];
-    const io = createPipedIO("1\nquick\ny\n", true);
+    const io = createPipedIO("1\nquick\n1\ny\n", true);
     const env = { ...process.env, HOME: tmpHome, USERPROFILE: tmpHome, NULLFORM_USER_HOME: tmpHome };
 
     const code = await runInit(
@@ -159,8 +159,8 @@ test("wizard advanced-path with slice toggle: custom slices selected and install
   const tmpHome = createTempDir("wizard-adv-");
   try {
     const installCalls = [];
-    // 2=codex, advanced, toggle 1 (disables S1), Enter to accept, y to confirm
-    const io = createPipedIO("2\nadvanced\n1\n\ny\n", true);
+    // 2=codex, advanced, toggle 1 (disables S1), Enter to accept, setup defaults, y to confirm
+    const io = createPipedIO("2\nadvanced\n1\n\n1\ny\n", true);
     const env = { ...process.env, HOME: tmpHome, USERPROFILE: tmpHome, NULLFORM_USER_HOME: tmpHome };
 
     const code = await runInit(
@@ -199,8 +199,8 @@ test("wizard back-navigation (..): from flow to harness, and from slices to flow
   const tmpHome = createTempDir("wizard-back-");
   try {
     const installCalls = [];
-    // 1 (claude) -> .. (back to harness) -> 2 (codex) -> advanced -> .. (back to flow) -> quick -> y
-    const io = createPipedIO("1\n..\n2\nadvanced\n..\nquick\ny\n", true);
+    // 1 (claude) -> .. (back to harness) -> 2 (codex) -> advanced -> .. (back to flow) -> quick -> setup defaults -> y
+    const io = createPipedIO("1\n..\n2\nadvanced\n..\nquick\n1\ny\n", true);
     const env = { ...process.env, HOME: tmpHome, USERPROFILE: tmpHome, NULLFORM_USER_HOME: tmpHome };
 
     const code = await runInit(

@@ -239,6 +239,15 @@
     "rel": "tools/hud-status.mjs"
   },
   {
+    "rel": "tools/harness-matrix.json"
+  },
+  {
+    "rel": "tools/harness-probe.mjs"
+  },
+  {
+    "rel": "tools/harness-setup.mjs"
+  },
+  {
     "rel": "tools/install-detect.mjs"
   },
   {
@@ -321,6 +330,9 @@
   },
   {
     "rel": "tools/prompt-lint.mjs"
+  },
+  {
+    "rel": "tools/quality-evidence.mjs"
   },
   {
     "rel": "tools/quality.mjs"
@@ -473,6 +485,9 @@
     "rel": "tools/workflow/adaptive-extension.js"
   },
   {
+    "rel": "tools/workflow/agent-roles.mjs"
+  },
+  {
     "rel": "tools/workflow/artifact.mjs"
   },
   {
@@ -500,6 +515,9 @@
     "rel": "tools/workflow/improve.mjs"
   },
   {
+    "rel": "tools/workflow/onboarding.mjs"
+  },
+  {
     "rel": "tools/workflow/operations.mjs"
   },
   {
@@ -521,7 +539,19 @@
     "rel": "tools/workflow/runtime.mjs"
   },
   {
+    "rel": "tools/workflow/setup-ui.mjs"
+  },
+  {
     "rel": "tools/workflow/toggle.mjs"
+  },
+  {
+    "rel": "tools/workflow/ui/setup.css"
+  },
+  {
+    "rel": "tools/workflow/ui/setup.html"
+  },
+  {
+    "rel": "tools/workflow/ui/setup.js"
   },
   {
     "rel": "tools/workflow/working-context.mjs"

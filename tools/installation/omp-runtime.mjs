@@ -5,7 +5,7 @@ import { hashContent } from './config.mjs';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
 const modules = [
-  'changed-scope.mjs', 'workflow/config.mjs', 'workflow/working-context.mjs', 'workflow/overhead.mjs',
+  'changed-scope.mjs', 'workflow/agent-roles.mjs', 'workflow/config.mjs', 'workflow/working-context.mjs', 'workflow/overhead.mjs',
   'workflow/auto-check.mjs', 'workflow/outcome-history.mjs', 'workflow/automatic-checks.mjs',
   'workflow/adaptive-extension.js', 'omp-automatic.mjs',
 ];
