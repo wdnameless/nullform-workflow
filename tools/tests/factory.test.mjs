@@ -23,6 +23,20 @@ function fixture(t) {
   return { run, cwd, write };
 }
 
+test('factory review gates acceptance on the real npm script exit code', async t => {
+  const { run, write } = fixture(t);
+  write('package.json', JSON.stringify({ private: true, scripts: { verify: 'node verify.cjs' } }));
+  write('verify.cjs', `process.exitCode = require('fs').readFileSync('report.csv', 'utf8') === 'a,b' ? 0 : 1`);
+  await run('start', start);
+  const contract = { ...plan, files: ['report.csv', 'verify.cjs', 'package.json'],
+    requirements: [{ text: 'Export CSV', check: ['npm', 'run', 'verify'] }] };
+  assert.equal((await run('plan', contract)).phase, 'implement');
+  write('report.csv', 'wrong');
+  assert.equal((await run('review', review)).error, 'ECHECKFAILED');
+  write('report.csv', 'a,b');
+  assert.equal((await run('review', review)).phase, 'acceptance');
+});
+
 test('intake and review block unfinished work, stale approvals and duplicate decisions; only approved lessons recur', async t => {
   const { run, write } = fixture(t);
   assert.equal((await run('start', start)).phase, 'intake');

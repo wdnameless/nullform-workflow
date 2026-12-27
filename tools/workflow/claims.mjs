@@ -6,6 +6,7 @@ import {
 import { join, resolve, relative, isAbsolute, win32 } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { resolveNpmRunner } from "../installation/state.mjs";
 import { validateOutcome, validateFailures, recovery, resumeFailures, requireAttempt, failureKey, recordFailure } from "./outcomes.mjs";
 import {
   validateRootPath, validatePathWithinScope, resolveRealPath, getCanonicalPath,
@@ -394,7 +395,14 @@ export { checkedPath, readBounded, taskId, validateContract, snapshotScopedFiles
 export function runTaskCheck(cwd, argv, timeout = MAX_TOTAL_TIMEOUT_MS, maxBuffer = MAX_OUTPUT_BYTES) {
   const started = Date.now();
   try {
-    execFileSync(argv[0], argv.slice(1), {
+    let [command, ...args] = argv;
+    if (process.platform === "win32" && /^npm(?:\.cmd)?$/i.test(command)) {
+      const runner = resolveNpmRunner();
+      if (!runner.usesNode) throw Object.assign(new Error("npm-cli.js not found"), { code: "ENOENT" });
+      command = runner.command;
+      args.unshift(...runner.prefixArgs);
+    }
+    execFileSync(command, args, {
       cwd, windowsHide: true, timeout, killSignal: "SIGKILL", maxBuffer, stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (error) {
