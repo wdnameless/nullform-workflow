@@ -94,7 +94,6 @@ function runOne(client, opts, deps) {
       terminateChild(child, { platform, spawnImpl });
       graceTimer = setTimeout(() => done({ error: `timeout: no exit within ${killGraceMs}ms kill grace`, resolvedBin: target.file }), killGraceMs);
     }, timeoutMs);
-    timer.unref?.();
     child.stdout?.on("data", (d) => { stdout = appendCapped(stdout, d); });
     child.stderr?.on("data", (d) => { stderr = appendCapped(stderr, d); });
     child.on("error", (e) => done({ error: String(e?.message ?? e), resolvedBin: target.file }));

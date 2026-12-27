@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../daily-clients-bench.mjs";
 
 const project = mkdtempSync(join(tmpdir(), "daily-clients-test-"));
+test.after(() => rmSync(project, { recursive: true, force: true }));
 mkdirSync(join(project, "openspec", "changes", "demo"), { recursive: true });
 writeFileSync(join(project, "openspec", "changes", "demo", "tasks.md"), "- [x] done\n- [ ] open\n");
 
@@ -31,6 +32,22 @@ test("resolvePinnedProject requires existing absolute directory", () => {
   assert.equal(resolvePinnedProject(project), project.replaceAll("/", "\\") === project ? project : resolvePinnedProject(project));
   assert.throws(() => resolvePinnedProject("relative/path"), /absolute/);
   assert.throws(() => resolvePinnedProject(join(project, "nope")), /does not exist/);
+});
+
+test("project aliases accept local paths but never traversal or escaping links", t => {
+  const root = mkdtempSync(join(tmpdir(), "daily-alias-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const alias = join(root, "workspace");
+  const kind = process.platform === "win32" ? "junction" : "dir";
+  symlinkSync(project, alias, kind);
+  const outside = join(project, "external");
+  symlinkSync(root, outside, kind);
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  const check = path => validateTaskArgs({ prompt: "inspect", paths: [path] }, { project: alias });
+  assert.deepEqual(check("openspec\\changes").paths, ["openspec/changes"]);
+  for (const path of ["..\\other", "x/../outside", "D:relative", "\\root", "external/new.txt"]) {
+    assert.throws(() => check(path), { code: "path_outside_project" });
+  }
 });
 
 test("validateTaskArgs rejects caller shell/model/flags/cwd and bad paths", () => {

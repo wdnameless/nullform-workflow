@@ -103,12 +103,15 @@ test("workflow gate chooses the consuming suite ahead of ambiguous substring mat
   t.after(cleanup);
   const suites = join(root, "tools/tests");
   mkdirSync(suites, { recursive: true });
-  for (const name of ["task-completion", "workflow-operations", "workflow-route", "a-route-other"]) {
+  for (const name of ["task-completion", "workflow-operations", "workflow-route", "a-route-other", "automatic-workflow", "daily-clients"]) {
     writeFileSync(join(suites, `${name}.test.mjs`), "");
   }
   assert.equal(findMatchingSuite(root, "tools/workflow/claims.mjs"), "tools/tests/task-completion.test.mjs");
   assert.equal(findMatchingSuite(root, "tools/workflow/compare.mjs"), "tools/tests/workflow-operations.test.mjs");
   assert.equal(findMatchingSuite(root, "tools/workflow/route.mjs"), "tools/tests/workflow-route.test.mjs");
+  assert.equal(findMatchingSuite(root, "tools/workflow/automatic-checks.mjs"), "tools/tests/automatic-workflow.test.mjs");
+  assert.equal(findMatchingSuite(root, "tools/daily-clients-core.mjs"), "tools/tests/daily-clients.test.mjs");
+  assert.equal(findMatchingSuite(root, "tools/daily-clients-bench.mjs"), "tools/tests/daily-clients.test.mjs");
 });
 
 test("filterCandidateFiles: keeps sources, drops tests and missing", () => {

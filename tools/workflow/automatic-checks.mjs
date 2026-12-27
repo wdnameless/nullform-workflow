@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { verifyChanges } from './auto-check.mjs';
+import { canonicalRoot, verifyChanges } from './auto-check.mjs';
 import { recordOutcome } from './outcome-history.mjs';
 
 function trusted(data, project) {
@@ -9,7 +9,8 @@ function trusted(data, project) {
   const info = lstatSync(path, { throwIfNoEntry: false });
   if (!info?.isFile() || info.nlink !== 1 || info.size > 65536) return false;
   const roots = JSON.parse(readFileSync(path, 'utf8'));
-  return Array.isArray(roots) && roots.some(root => typeof root === 'string' && isAbsolute(root) && relative(project, root) === '');
+  return Array.isArray(roots) && roots.some(root => typeof root === 'string' && isAbsolute(root) &&
+    resolve(root) === root && relative(project, canonicalRoot(root)) === '');
 }
 
 function observedCheck(event) {

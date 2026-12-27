@@ -172,6 +172,10 @@ function validatePath(root, rootReal, raw) {
   return { rel: relative(root, abs).split(sep).join('/'), abs: real ?? abs, missing: real === null };
 }
 
+export function canonicalRoot(root) {
+  return process.platform === 'darwin' && /^\/(?:var|tmp)(?:\/|$)/.test(root) ? `/private${root}` : root;
+}
+
 function validateRoot(root) {
   if (typeof root !== 'string' || !root || !isAbsolute(root) || resolve(root) !== root) return { error: 'untrusted-root' };
   let rootReal;
@@ -179,7 +183,8 @@ function validateRoot(root) {
     if (!statSync(root).isDirectory()) return { error: 'untrusted-root' };
     rootReal = realpathSync(root);
   } catch { return { error: 'untrusted-root' }; }
-  if (process.platform === 'win32' ? rootReal.toLowerCase() !== root.toLowerCase() : rootReal !== root) {
+  const expected = canonicalRoot(root);
+  if (process.platform === 'win32' ? rootReal.toLowerCase() !== expected.toLowerCase() : rootReal !== expected) {
     return { error: 'untrusted-root' };
   }
   return { rootReal };
@@ -254,10 +259,13 @@ export async function verifyChanges(root, paths) {
   const ensurePy = async () => {
     if (pyChecked) return pyExe;
     pyChecked = true;
-    for (const exe of ['python', 'python3']) {
+    const pyCandidates = process.platform === 'win32'
+      ? [['py', ['-3']], ['python', []], ['python3', []]]
+      : [['python3', []], ['python', []]];
+    for (const [exe, prefix] of pyCandidates) {
       if (left() <= 0) break;
-      const r = await run(exe, ['-B', '-c', 'import ast,sys'], root, env, Math.min(800, left()));
-      if (!r.spawnError && !r.timedOut && r.code === 0) { pyExe = exe; break; }
+      const r = await run(exe, [...prefix, '-B', '-c', 'import ast,sys'], root, env, Math.min(2_000, left()));
+      if (!r.spawnError && !r.timedOut && r.code === 0) { pyExe = { exe, prefix }; break; }
     }
     return pyExe;
   };
@@ -275,10 +283,10 @@ export async function verifyChanges(root, paths) {
     const pySuite = suiteRel.toLowerCase().endsWith('.py');
     let r;
     if (pySuite) {
-      const exe = await ensurePy();
-      if (!exe) { state.pyUnavailable = true; continue; }
+      const py = await ensurePy();
+      if (!py) { state.pyUnavailable = true; continue; }
       ranSuites.push(suiteRel);
-      r = await run(exe, ['-B', '-m', 'unittest', abs], root, env, left());
+      r = await run(py.exe, [...py.prefix, '-B', '-m', 'unittest', abs], root, env, left());
     } else {
       ranSuites.push(suiteRel);
       r = await run('node', ['--test', '--test-reporter=tap', abs], root, env, left());
@@ -314,9 +322,9 @@ export async function verifyChanges(root, paths) {
     if (src.kind === 'js') {
       r = await run('node', ['--check', src.real], root, env, left());
     } else {
-      const exe = await ensurePy();
-      if (!exe) { state.pyUnavailable = true; continue; }
-      r = await run(exe, ['-B', '-c', 'import ast,sys; ast.parse(open(sys.argv[1],"rb").read(), filename=sys.argv[1])', src.real], root, env, left());
+      const py = await ensurePy();
+      if (!py) { state.pyUnavailable = true; continue; }
+      r = await run(py.exe, [...py.prefix, '-B', '-c', 'import ast,sys; ast.parse(open(sys.argv[1],"rb").read(), filename=sys.argv[1])', src.real], root, env, left());
     }
     if (r.timedOut) { markHard('timeout'); break; }
     if (r.spawnError) { markHard('spawn-error'); continue; }

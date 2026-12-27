@@ -121,10 +121,14 @@ export function findMatchingSuite(root, targetFile, suitesDir = "tools/tests") {
     const suite = {
       claims: "task-completion", outcomes: "task-outcomes", compare: "workflow-operations",
       artifact: "workflow-gate", settle: "workflow-gate",
+      "automatic-checks": "automatic-workflow",
     }[base] ?? `workflow-${base}`;
     candidates.push(join(root, suitesDir, `${suite}.test.mjs`));
   }
   if (norm === "tools/workflow.mjs") candidates.push(join(root, suitesDir, "workflow-gate.test.mjs"));
+  if (norm === "tools/daily-clients-core.mjs" || norm === "tools/daily-clients-bench.mjs") {
+    candidates.push(join(root, suitesDir, "daily-clients.test.mjs"));
+  }
 
   const stripped = base.replace(/^(workflow|bench)-/, "");
   if (stripped !== base) {

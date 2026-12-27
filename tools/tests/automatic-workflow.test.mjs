@@ -39,6 +39,16 @@ test('only exact opted-in projects execute checks, never a project-local trust c
   assert.equal(await finish(), null);
 });
 
+test('a symlink in the trust list cannot authorize the target project', async t => {
+  const { root, cwd, trust, change, finish, sentinel } = fixture(t);
+  const alias = join(root, 'redirect');
+  symlinkSync(cwd, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  trust([alias]);
+  change();
+  assert.equal((await finish()).status, 'unverified');
+  assert.equal(existsSync(sentinel), false);
+});
+
 test('real failed and repaired code is detected, persisted and reported without inference', async t => {
   const { cwd, data, trust, change, finish, sentinel } = fixture(t);
   trust([cwd]);

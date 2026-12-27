@@ -30,7 +30,7 @@ export function resolvePinnedProject(value) {
   let real;
   try { real = realpathSync(value); } catch { fail("project_missing", `pinned project does not exist: ${value}`); }
   if (!statSync(real).isDirectory()) fail("project_not_dir", `pinned project is not a directory: ${value}`);
-  return real;
+  return resolve(value);
 }
 
 export function parseOperatorCommand(value) {
@@ -129,15 +129,19 @@ export function isInside(parent, child) {
 export function validatePaths(paths, project) {
   if (paths === undefined) return [];
   if (!Array.isArray(paths) || paths.length > 20) fail("bad_paths", "paths must be an array of at most 20 relative paths");
+  let base;
+  try { base = realpathSync(project); } catch { base = resolve(project); }
   return paths.map((p) => {
-    if (typeof p !== "string" || !p || isAbsolute(p) || /^[a-zA-Z]:/.test(p) || p.startsWith("\\\\")) fail("path_outside_project", `path must be project-relative: ${p}`);
-    const abs = resolve(project, p);
-    if (!isInside(project, abs)) fail("path_outside_project", `path escapes pinned project: ${p}`);
+    if (typeof p !== "string" || !p || p.includes("\0") || isAbsolute(p) || /^[a-zA-Z]:/.test(p) || /^[\\/]/.test(p)) fail("path_outside_project", `path must be project-relative: ${p}`);
+    const segments = p.split(/[\\/]+/);
+    if (segments.includes("..")) fail("path_outside_project", `path escapes pinned project: ${p}`);
+    const abs = resolve(base, p.replace(/\\/g, "/"));
+    if (!isInside(base, abs)) fail("path_outside_project", `path escapes pinned project: ${p}`);
     // Symlink escape: if the target (or its nearest existing ancestor) resolves outside, reject.
     let cur = abs;
     while (!existsSync(cur)) { const parent = resolve(cur, ".."); if (parent === cur) break; cur = parent; }
-    if (existsSync(cur) && !isInside(project, realpathSync(cur))) fail("path_outside_project", `path resolves outside pinned project: ${p}`);
-    return relative(project, abs).split(sep).join("/");
+    if (existsSync(cur) && !isInside(base, realpathSync(cur))) fail("path_outside_project", `path resolves outside pinned project: ${p}`);
+    return relative(base, abs).split(sep).join("/");
   });
 }
 
