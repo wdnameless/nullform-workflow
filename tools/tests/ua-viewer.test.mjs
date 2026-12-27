@@ -178,6 +178,8 @@ test("defaultExtract unpacks tarball and locates viewer bin", () => {
   const binJs = defaultExtract(tgz, join(root, "pkg"));
   assert.ok(binJs.endsWith(join("package/bin/viewer.mjs")));
   assert.throws(() => defaultExtract(join(root, "missing.tgz"), join(root, "pkg2")), /tar (list|extract) failed/);
+  writeFileSync(tgz, "not a gzip archive");
+  assert.throws(() => defaultExtract(tgz, join(root, "pkg3")), /tar list failed/);
 });
 test("ensureViewerTarball reuses cache on hash match and rejects mismatch", () => {
   const root = mkroot(false);

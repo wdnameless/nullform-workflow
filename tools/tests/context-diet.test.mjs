@@ -146,6 +146,18 @@ test("spawn ENOENT maps to 127", () => {
   assert.match(io.err, /failed to launch omp/);
 });
 
+test("POSIX PATH does not resolve a neighbouring Windows executable", () => {
+  const dir = mkdtempSync(join(tmpdir(), "context-diet-"));
+  try {
+    writeFileSync(join(dir, "omp.exe"), "");
+    writeFileSync(join(dir, "omp"), "");
+    const launch = resolveOmpLaunch({ env: { PATH: ".", PATHEXT: ".EXE" }, platform: "linux", cwd: dir });
+    assert.equal(launch.file, join(dir, "omp"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("Windows PATH ignores malformed suffixes and respects the first valid PATHEXT entry", () => {
   const dir = mkdtempSync(join(tmpdir(), "context-diet-"));
   try {

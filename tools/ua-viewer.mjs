@@ -13,7 +13,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -218,20 +218,25 @@ export function validateTarEntries(names) {
 export function defaultExtract(tgz, destDir) {
   rmSync(destDir, { recursive: true, force: true });
   mkdirSync(destDir, { recursive: true });
-  const executable = process.platform === "win32" && process.env.SystemRoot
-    ? resolve(process.env.SystemRoot, "System32", "tar.exe") : "tar";
-  const tar = (args) => {
+  const tar = (operation, flags) => {
+    let fd;
     try {
-      return spawnSync(executable, args, { encoding: "utf8", timeout: 60000, shell: false, windowsHide: true });
+      fd = openSync(tgz, "r");
+      const result = spawnSync("tar", [flags, "-"], {
+        cwd: destDir, stdio: [fd, "pipe", "pipe"], encoding: "utf8", timeout: 60000, shell: false, windowsHide: true,
+      });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(`exit ${result.status}`);
+      return result.stdout;
     } catch (err) {
-      throw new Error(`tar unavailable: ${err.message}`);
+      throw new Error(`tar ${operation} failed: ${err.message}`);
+    } finally {
+      if (fd !== undefined) closeSync(fd);
     }
   };
-  const list = tar(["-tzf", tgz]);
-  if (!list || list.status !== 0) throw new Error(`tar list failed (exit ${list?.status ?? "?"})`);
-  validateTarEntries(String(list.stdout || "").split("\n").map((s) => s.trim()).filter(Boolean));
-  const res = tar(["-xzf", tgz, "-C", destDir]);
-  if (!res || res.status !== 0) throw new Error(`tar extract failed (exit ${res?.status ?? "?"})`);
+  const list = tar("list", "-tzf");
+  validateTarEntries(list.split(/\r?\n/).filter(Boolean));
+  tar("extract", "-xzf");
   const binJs = resolve(destDir, "package/bin/viewer.mjs");
   if (!existsSync(binJs)) throw new Error("viewer tarball has no package/bin/viewer.mjs");
   return binJs;

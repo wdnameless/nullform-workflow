@@ -195,16 +195,18 @@ function unwrapBatchFile(file) {
   throw new Error(`omp was found only as the batch shim ${JSON.stringify(file)} with no resolvable entry point; set CONTEXT_DIET_OMP_BIN to the omp executable or its JS CLI entry`);
 }
 
-function findOnPath(name, env, platform) {
+function findOnPath(name, env, platform, cwd) {
   const isWin = platform === "win32";
   const pathValue = isWin ? (env.PATH ?? env.Path ?? "") : (env.PATH ?? "");
   const dirs = String(pathValue).split(isWin ? ";" : ":").filter(Boolean);
-  const exts = isWin
-    ? (extname(name) ? [""] : String(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").map(ext => ext.trim().toLowerCase()).filter(ext => ext.startsWith(".") && !/[/\\]/.test(ext)))
+  const exts = isWin && !extname(name)
+    ? String(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";")
+      .map(ext => ext.trim().toLowerCase())
+      .filter(ext => /^\.[a-z0-9]+$/.test(ext))
     : [""];
   for (const dir of dirs) {
     for (const ext of exts) {
-      const candidate = ext ? join(dir, `${name}${ext}`) : join(dir, name);
+      const candidate = resolve(cwd, dir, `${name}${ext}`);
       if (existsSync(candidate)) return candidate;
     }
   }
@@ -218,10 +220,10 @@ export function resolveOmpLaunch({ env = process.env, platform = process.platfor
       const file = isAbsolute(override) ? override : resolve(cwd, override);
       return commandForFile(file);
     }
-    const found = findOnPath(override, env, platform);
+    const found = findOnPath(override, env, platform, cwd);
     return found ? commandForFile(found) : { file: override, prefixArgs: [] };
   }
-  const found = findOnPath("omp", env, platform);
+  const found = findOnPath("omp", env, platform, cwd);
   if (!found) return { file: "omp", prefixArgs: [] };
   return commandForFile(found);
 }
