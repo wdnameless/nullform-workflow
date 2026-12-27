@@ -158,6 +158,18 @@ test("POSIX PATH does not resolve a neighbouring Windows executable", () => {
   }
 });
 
+test("a named PATH override can use a numeric executable extension", () => {
+  const dir = mkdtempSync(join(tmpdir(), "context-diet-"));
+  try {
+    writeFileSync(join(dir, "agent.x64"), "");
+    const env = { CONTEXT_DIET_OMP_BIN: "agent", PATH: ".", PATHEXT: ".X64" };
+    const launch = resolveOmpLaunch({ env, platform: "win32", cwd: dir });
+    assert.equal(launch.file, join(dir, "agent.x64"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("Windows PATH ignores malformed suffixes and respects the first valid PATHEXT entry", () => {
   const dir = mkdtempSync(join(tmpdir(), "context-diet-"));
   try {
